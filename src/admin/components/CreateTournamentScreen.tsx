@@ -32,6 +32,8 @@ export interface CreateTournamentPayload {
 
 interface CreateTournamentScreenProps {
   assignedLobby: AssignedLobby;
+  selectedLobby?: TournamentMode;
+  onSelectLobby?: (lobby: TournamentMode) => void;
   onPublish: (payload: CreateTournamentPayload) => Promise<boolean>;
   isSubmitting: boolean;
 }
@@ -53,15 +55,19 @@ function parseEntryFeeValue(raw: string): number | null {
 
 export const CreateTournamentScreen: React.FC<CreateTournamentScreenProps> = ({
   assignedLobby,
+  selectedLobby,
+  onSelectLobby,
   onPublish,
   isSubmitting,
 }) => {
   const availableModes = getLobbyAllowedModes(assignedLobby);
-  const defaultMode: TournamentMode = Array.isArray(assignedLobby)
+  const fallbackMode: TournamentMode = Array.isArray(assignedLobby)
     ? assignedLobby[0]
     : assignedLobby === 'ALL'
     ? 'FULL MAP'
     : assignedLobby;
+  const defaultMode: TournamentMode =
+    selectedLobby && availableModes.includes(selectedLobby) ? selectedLobby : fallbackMode;
   const defaultSlots = getDefaultSlotsForLobby(defaultMode);
 
   const [title, setTitle] = useState('');
@@ -80,14 +86,22 @@ export const CreateTournamentScreen: React.FC<CreateTournamentScreenProps> = ({
   const [formError, setFormError] = useState('');
 
   useEffect(() => {
+    if (selectedLobby && availableModes.includes(selectedLobby)) {
+      setMode(selectedLobby);
+      setSlotsTotal(getDefaultSlotsForLobby(selectedLobby));
+      setMatchType('');
+      setFormError('');
+      return;
+    }
     if (!availableModes.includes(mode)) {
       setMode(defaultMode);
       setSlotsTotal(defaultSlots);
     }
-  }, [assignedLobby, availableModes, defaultMode, defaultSlots, mode]);
+  }, [assignedLobby, selectedLobby]);
 
   function handleSelectMode(m: TournamentMode) {
     setMode(m);
+    onSelectLobby?.(m);
     if (!matchType) {
       setSlotsTotal(getDefaultSlotsForLobby(m));
     }
@@ -180,18 +194,23 @@ export const CreateTournamentScreen: React.FC<CreateTournamentScreenProps> = ({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-[family-name:var(--font-display)] text-xl font-bold tracking-wide text-white sm:text-2xl">
-            Create Tournament
+            Create Tournament · {mode}
           </h2>
           <p className="mt-0.5 text-sm text-slate-400">
             Configure match type, version, map, prizes, slots, and optional Room ID credentials in one screen.
           </p>
         </div>
-        {assignedLobby !== 'ALL' && (
-          <div className="inline-flex items-center gap-2 rounded-xl border border-[#FFC107]/40 bg-[#FFC107]/10 px-3.5 py-2 text-xs font-bold text-[#FFC107]">
-            <Lock className="h-3.5 w-3.5" />
-            {getLobbyShortLabel(assignedLobby)} ONLY
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-2 rounded-xl border border-[#FF6B00]/45 bg-[#FF6B00]/15 px-3.5 py-2 text-xs font-bold text-[#FF9E5E]">
+            {mode} LOBBY
           </div>
-        )}
+          {assignedLobby !== 'ALL' && (
+            <div className="inline-flex items-center gap-2 rounded-xl border border-[#FFC107]/40 bg-[#FFC107]/10 px-3.5 py-2 text-xs font-bold text-[#FFC107]">
+              <Lock className="h-3.5 w-3.5" />
+              {getLobbyShortLabel(assignedLobby)} ONLY
+            </div>
+          )}
+        </div>
       </div>
 
       <form

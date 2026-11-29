@@ -29,6 +29,8 @@ import {
 import {
   Award,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Copy,
   ExternalLink,
@@ -66,6 +68,7 @@ import {
 import {
   ADMIN_LOBBIES,
   formatManagerEmailFromMobile,
+  getLobbyAllowedModes,
   getLobbyLabelForMode,
   getLobbyShortLabel,
   getManagerLobbiesList,
@@ -315,9 +318,28 @@ export const AdminApp: React.FC = () => {
 
   // Navigation & UI state
   const [activeScreen, setActiveScreen] = useState<AdminScreen>('dashboard');
+  const [selectedCreateLobby, setSelectedCreateLobby] = useState<TournamentMode>('FULL MAP');
+  const [createLobbyMenuOpen, setCreateLobbyMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  const allowedCreateLobbies = useMemo(
+    () => getLobbyAllowedModes(adminRole === 'super_admin' ? 'ALL' : assignedLobby),
+    [adminRole, assignedLobby]
+  );
+
+  useEffect(() => {
+    if (allowedCreateLobbies.length > 0 && !allowedCreateLobbies.includes(selectedCreateLobby)) {
+      setSelectedCreateLobby(allowedCreateLobbies[0]);
+    }
+  }, [allowedCreateLobbies, selectedCreateLobby]);
+
+  useEffect(() => {
+    if (activeScreen === 'create-tournament') {
+      setCreateLobbyMenuOpen(true);
+    }
+  }, [activeScreen]);
 
   // Firestore Collections State
   const [users, setUsers] = useState<UserRecord[]>([]);
@@ -2925,8 +2947,10 @@ export const AdminApp: React.FC = () => {
     : [];
 
   const activeNavTitle =
-    [...primaryNav, ...financeNav, ...rbacNav].find((n) => n.id === activeScreen)?.label ||
-    (isSuperAdmin ? 'Dashboard Home' : `${lobbyShort} Dashboard`);
+    activeScreen === 'create-tournament'
+      ? `Create Tournament · ${selectedCreateLobby}`
+      : [...primaryNav, ...financeNav, ...rbacNav].find((n) => n.id === activeScreen)?.label ||
+        (isSuperAdmin ? 'Dashboard Home' : `${lobbyShort} Dashboard`);
 
   return (
     <div className="min-h-screen bg-[#0A0A0F] text-slate-100">
@@ -2997,6 +3021,62 @@ export const AdminApp: React.FC = () => {
               {primaryNav.map((item) => {
                 const Icon = item.icon;
                 const active = activeScreen === item.id;
+
+                if (item.id === 'create-tournament') {
+                  return (
+                    <div key={item.id} className="space-y-1">
+                      <button
+                        type="button"
+                        aria-expanded={createLobbyMenuOpen}
+                        onClick={() => setCreateLobbyMenuOpen((prev) => !prev)}
+                        className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold transition ${
+                          active
+                            ? 'border border-[#FF6B00]/45 bg-[#FF6B00]/15 text-white'
+                            : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                        }`}
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <Icon className="h-4 w-4 shrink-0 text-[#FF6B00]" />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {createLobbyMenuOpen ? (
+                          <ChevronDown className="h-4 w-4 shrink-0 text-slate-300" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                        )}
+                      </button>
+
+                      {createLobbyMenuOpen && (
+                        <div className="ml-3 space-y-1 pt-0.5">
+                          {allowedCreateLobbies.map((lobby) => {
+                            const lobbyActive =
+                              activeScreen === 'create-tournament' &&
+                              selectedCreateLobby === lobby;
+                            return (
+                              <button
+                                key={lobby}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedCreateLobby(lobby);
+                                  setActiveScreen('create-tournament');
+                                  setSidebarOpen(false);
+                                }}
+                                className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold tracking-wide whitespace-nowrap transition ${
+                                  lobbyActive
+                                    ? 'bg-[#FF6B00] text-white shadow-md shadow-[#FF6B00]/25'
+                                    : 'bg-white/[0.03] text-slate-300 hover:bg-white/10 hover:text-white'
+                                }`}
+                              >
+                                <span className="truncate">{lobby}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
                 return (
                   <button
                     key={item.id}
@@ -3233,6 +3313,8 @@ export const AdminApp: React.FC = () => {
           {activeScreen === 'create-tournament' && (
             <CreateTournamentScreen
               assignedLobby={isSuperAdmin ? 'ALL' : assignedLobby}
+              selectedLobby={selectedCreateLobby}
+              onSelectLobby={setSelectedCreateLobby}
               onPublish={handleCreateTournament}
               isSubmitting={busyId === 'create-tournament'}
             />
