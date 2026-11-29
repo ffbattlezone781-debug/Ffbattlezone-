@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { RosterTableSkeleton } from './AdminSkeletons';
 import {
   Eye,
@@ -51,6 +51,8 @@ export interface EditTournamentPayload {
 
 interface ManageTournamentsScreenProps {
   assignedLobby: AssignedLobby;
+  selectedLobby?: TournamentMode;
+  onCreateInLobby?: (lobby: TournamentMode) => void;
   tournaments: Tournament[];
   onNavigate: (screen: AdminScreen) => void;
   onFetchTournamentDetails: (tId: string) => Promise<{
@@ -68,6 +70,8 @@ interface ManageTournamentsScreenProps {
 
 export const ManageTournamentsScreen: React.FC<ManageTournamentsScreenProps> = ({
   assignedLobby,
+  selectedLobby,
+  onCreateInLobby,
   tournaments,
   onNavigate,
   onFetchTournamentDetails,
@@ -82,6 +86,17 @@ export const ManageTournamentsScreen: React.FC<ManageTournamentsScreenProps> = (
   const availableModes = getLobbyAllowedModes(assignedLobby);
   const [statusFilter, setStatusFilter] = useState<'ALL' | TournamentStatus>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    setStatusFilter('ALL');
+    setSearchQuery('');
+  }, [selectedLobby]);
+
+  const lobbyTournaments = selectedLobby
+    ? tournaments.filter(
+        (t) => normalizeTournamentMode(t.lobbyType || t.mode) === selectedLobby
+      )
+    : tournaments;
 
   // View modal state
   const [viewTarget, setViewTarget] = useState<Tournament | null>(null);
@@ -111,7 +126,7 @@ export const ManageTournamentsScreen: React.FC<ManageTournamentsScreenProps> = (
   // Delete confirmation modal
   const [deleteTarget, setDeleteTarget] = useState<Tournament | null>(null);
 
-  const filtered = tournaments.filter((t) => {
+  const filtered = lobbyTournaments.filter((t) => {
     const statusOk = statusFilter === 'ALL' ? true : t.status === statusFilter;
     const q = searchQuery.trim().toLowerCase();
     const searchOk =
@@ -243,22 +258,39 @@ export const ManageTournamentsScreen: React.FC<ManageTournamentsScreenProps> = (
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-[family-name:var(--font-display)] text-xl font-bold tracking-wide text-white sm:text-2xl">
-            {assignedLobby === 'ALL'
+            {selectedLobby
+              ? `Manage Tournaments · ${selectedLobby}`
+              : assignedLobby === 'ALL'
               ? 'Manage Tournaments'
               : `Manage ${getLobbyShortLabel(assignedLobby)} Tournaments`}
           </h2>
           <p className="mt-0.5 text-sm text-slate-400">
-            Track slot progress, update Room IDs, edit match details, or remove tournaments.
+            {selectedLobby
+              ? `Sirf ${selectedLobby} lobby ke tournaments, slots, Room ID aur status manage karein.`
+              : 'Track slot progress, update Room IDs, edit match details, or remove tournaments.'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('create-tournament')}
-          className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl bg-[#FF6B00] px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-[#FF6B00]/20 transition hover:bg-[#ff7f24]"
-        >
-          <Plus className="h-4 w-4 shrink-0" />
-          New Tournament
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedLobby && (
+            <div className="inline-flex items-center rounded-xl border border-[#FF6B00]/45 bg-[#FF6B00]/15 px-3.5 py-2 text-xs font-bold text-[#FF9E5E]">
+              {selectedLobby} LOBBY
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (selectedLobby && onCreateInLobby) {
+                onCreateInLobby(selectedLobby);
+              } else {
+                onNavigate('create-tournament');
+              }
+            }}
+            className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl bg-[#FF6B00] px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-[#FF6B00]/20 transition hover:bg-[#ff7f24]"
+          >
+            <Plus className="h-4 w-4 shrink-0" />
+            New Tournament
+          </button>
+        </div>
       </div>
 
       {/* Filter & Search Toolbar */}
@@ -275,7 +307,7 @@ export const ManageTournamentsScreen: React.FC<ManageTournamentsScreenProps> = (
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              {tab === 'ALL' ? `All (${tournaments.length})` : tab}
+              {tab === 'ALL' ? `All (${lobbyTournaments.length})` : tab}
             </button>
           ))}
         </div>
@@ -296,7 +328,11 @@ export const ManageTournamentsScreen: React.FC<ManageTournamentsScreenProps> = (
       <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#12182B]">
         {filtered.length === 0 ? (
           <div className="p-10 text-center">
-            <p className="text-sm font-medium text-slate-400">No tournaments match this filter.</p>
+            <p className="text-sm font-medium text-slate-400">
+              {lobbyTournaments.length === 0 && selectedLobby
+                ? `No tournaments created in ${selectedLobby} lobby yet.`
+                : 'No tournaments match this filter.'}
+            </p>
           </div>
         ) : (
           <>

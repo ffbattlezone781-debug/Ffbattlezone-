@@ -74,6 +74,7 @@ import {
   getManagerLobbiesList,
   isModeInLobby,
   normalizeAssignedLobby,
+  normalizeTournamentMode,
   sanitizeMobileDigits,
   type AdminAccountRecord,
   type AdminActivityLog,
@@ -320,6 +321,8 @@ export const AdminApp: React.FC = () => {
   const [activeScreen, setActiveScreen] = useState<AdminScreen>('dashboard');
   const [selectedCreateLobby, setSelectedCreateLobby] = useState<TournamentMode>('FULL MAP');
   const [createLobbyMenuOpen, setCreateLobbyMenuOpen] = useState(false);
+  const [selectedManageLobby, setSelectedManageLobby] = useState<TournamentMode>('FULL MAP');
+  const [manageLobbyMenuOpen, setManageLobbyMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -333,11 +336,16 @@ export const AdminApp: React.FC = () => {
     if (allowedCreateLobbies.length > 0 && !allowedCreateLobbies.includes(selectedCreateLobby)) {
       setSelectedCreateLobby(allowedCreateLobbies[0]);
     }
-  }, [allowedCreateLobbies, selectedCreateLobby]);
+    if (allowedCreateLobbies.length > 0 && !allowedCreateLobbies.includes(selectedManageLobby)) {
+      setSelectedManageLobby(allowedCreateLobbies[0]);
+    }
+  }, [allowedCreateLobbies, selectedCreateLobby, selectedManageLobby]);
 
   useEffect(() => {
     if (activeScreen === 'create-tournament') {
       setCreateLobbyMenuOpen(true);
+    } else if (activeScreen === 'manage-tournaments') {
+      setManageLobbyMenuOpen(true);
     }
   }, [activeScreen]);
 
@@ -792,6 +800,15 @@ export const AdminApp: React.FC = () => {
     return tournaments.filter((t) => isModeInLobby(t.lobbyType || t.mode, assignedLobby));
   }, [adminRole, assignedLobby, tournaments]);
 
+  const lobbyTournamentCounts = useMemo(() => {
+    const counts: Partial<Record<TournamentMode, number>> = {};
+    for (const t of visibleTournaments) {
+      const m = normalizeTournamentMode(t.lobbyType || t.mode);
+      counts[m] = (counts[m] || 0) + 1;
+    }
+    return counts;
+  }, [visibleTournaments]);
+
   // Record Activity Log Helper (Non-blocking audit log)
   const logAdminActivity = useCallback(
     async (entry: {
@@ -1125,6 +1142,7 @@ export const AdminApp: React.FC = () => {
         lobbyMode: payload.mode,
       });
       showToast(`Tournament "${payload.name}" published live!`);
+      setSelectedManageLobby(payload.mode);
       setActiveScreen('manage-tournaments');
       return true;
     } catch (err) {
@@ -2948,7 +2966,9 @@ export const AdminApp: React.FC = () => {
 
   const activeNavTitle =
     activeScreen === 'create-tournament'
-      ? `Create Tournament · ${selectedCreateLobby}`
+      ? `Create · ${selectedCreateLobby}`
+      : activeScreen === 'manage-tournaments'
+      ? `Manage · ${selectedManageLobby}`
       : [...primaryNav, ...financeNav, ...rbacNav].find((n) => n.id === activeScreen)?.label ||
         (isSuperAdmin ? 'Dashboard Home' : `${lobbyShort} Dashboard`);
 
@@ -3068,6 +3088,73 @@ export const AdminApp: React.FC = () => {
                                 }`}
                               >
                                 <span className="truncate">{lobby}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                if (item.id === 'manage-tournaments') {
+                  return (
+                    <div key={item.id} className="space-y-1">
+                      <button
+                        type="button"
+                        aria-expanded={manageLobbyMenuOpen}
+                        onClick={() => setManageLobbyMenuOpen((prev) => !prev)}
+                        className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold transition ${
+                          active
+                            ? 'border border-[#FF6B00]/45 bg-[#FF6B00]/15 text-white'
+                            : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                        }`}
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <Icon className="h-4 w-4 shrink-0 text-[#FFC107]" />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {manageLobbyMenuOpen ? (
+                          <ChevronDown className="h-4 w-4 shrink-0 text-slate-300" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                        )}
+                      </button>
+
+                      {manageLobbyMenuOpen && (
+                        <div className="ml-3 space-y-1 pt-0.5">
+                          {allowedCreateLobbies.map((lobby) => {
+                            const lobbyActive =
+                              activeScreen === 'manage-tournaments' &&
+                              selectedManageLobby === lobby;
+                            const count = lobbyTournamentCounts[lobby] || 0;
+                            return (
+                              <button
+                                key={lobby}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedManageLobby(lobby);
+                                  setActiveScreen('manage-tournaments');
+                                  setSidebarOpen(false);
+                                }}
+                                className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold tracking-wide whitespace-nowrap transition ${
+                                  lobbyActive
+                                    ? 'bg-[#FF6B00] text-white shadow-md shadow-[#FF6B00]/25'
+                                    : 'bg-white/[0.03] text-slate-300 hover:bg-white/10 hover:text-white'
+                                }`}
+                              >
+                                <span className="truncate">{lobby}</span>
+                                <span
+                                  className={`font-mono text-[11px] font-bold tabular-nums ${
+                                    lobbyActive
+                                      ? 'text-white'
+                                      : count > 0
+                                      ? 'text-[#FFC107]'
+                                      : 'text-slate-500'
+                                  }`}
+                                >
+                                  {count}
+                                </span>
                               </button>
                             );
                           })}
@@ -3232,7 +3319,7 @@ export const AdminApp: React.FC = () => {
             </button>
             <div className="flex flex-wrap items-center gap-2.5 min-w-0">
               {isSuperAdmin ? (
-                <h1 className="truncate font-[family-name:var(--font-display)] text-base font-bold tracking-wide text-white sm:text-lg">
+                <h1 className="truncate font-[family-name:var(--font-display)] text-sm font-bold tracking-wide text-white sm:text-lg">
                   {activeNavTitle}
                 </h1>
               ) : (
@@ -3253,30 +3340,31 @@ export const AdminApp: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {isSuperAdmin && (
               <>
                 <button
                   type="button"
                   onClick={handleCopyAppLink}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/15 bg-[#12182B] px-3.5 text-xs font-bold text-slate-200 hover:border-[#FFC107]/50"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/15 bg-[#12182B] px-2.5 text-xs font-bold text-slate-200 hover:border-[#FFC107]/50 sm:px-3.5"
                 >
                   <Copy className="h-3.5 w-3.5 text-[#FFC107]" />
                   <span className="hidden sm:inline">Copy App Link</span>
                 </button>
                 <a
                   href="/index.html"
-                  className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/15 bg-[#12182B] px-3.5 text-xs font-bold text-slate-200 hover:border-[#FF6B00]/50"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/15 bg-[#12182B] px-2.5 text-xs font-bold text-slate-200 hover:border-[#FF6B00]/50 sm:px-3.5"
                 >
                   <ExternalLink className="h-3.5 w-3.5 text-[#FF6B00]" />
-                  <span>Player App</span>
+                  <span className="sm:hidden">App</span>
+                  <span className="hidden sm:inline">Player App</span>
                 </a>
               </>
             )}
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#FF3B30]/40 bg-[#FF3B30]/15 px-3.5 text-xs font-bold text-[#FF8A80] transition hover:bg-[#FF3B30] hover:text-white"
+              className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#FF3B30]/40 bg-[#FF3B30]/15 px-2.5 text-xs font-bold text-[#FF8A80] transition hover:bg-[#FF3B30] hover:text-white sm:px-3.5"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>Logout</span>
@@ -3326,6 +3414,11 @@ export const AdminApp: React.FC = () => {
             ) : (
               <ManageTournamentsScreen
                 assignedLobby={isSuperAdmin ? 'ALL' : assignedLobby}
+                selectedLobby={selectedManageLobby}
+                onCreateInLobby={(lobby) => {
+                  setSelectedCreateLobby(lobby);
+                  setActiveScreen('create-tournament');
+                }}
                 tournaments={visibleTournaments}
                 onNavigate={setActiveScreen}
                 onFetchTournamentDetails={handleFetchTournamentDetails}
