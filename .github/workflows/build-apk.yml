@@ -28,6 +28,10 @@ jobs:
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
           npm run build
+          if [ ! -f "android/gradlew" ]; then
+            rm -rf android
+            npx --no-install cap add android
+          fi
           npx --no-install cap sync android
 
       - name: Set up Java 17
@@ -59,6 +63,22 @@ jobs:
 
       - name: Build Debug APK
         run: |
+          if ! grep -q "VERSION_17" android/build.gradle; then
+            cat << 'EOF' >> android/build.gradle
+
+          subprojects { subproject ->
+              subproject.afterEvaluate {
+                  def androidExt = subproject.extensions.findByName('android')
+                  if (androidExt != null) {
+                      androidExt.compileOptions {
+                          sourceCompatibility JavaVersion.VERSION_17
+                          targetCompatibility JavaVersion.VERSION_17
+                      }
+                  }
+              }
+          }
+          EOF
+          fi
           chmod +x android/gradlew
           cd android
           ./gradlew :app:assembleDebug --stacktrace --no-daemon
