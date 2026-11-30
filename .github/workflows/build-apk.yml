@@ -26,11 +26,7 @@ jobs:
 
       - name: Install dependencies and sync Capacitor Android
         run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install --no-audit --no-fund
-          fi
+          npm install --legacy-peer-deps --no-audit --no-fund
           npm run build
           npx --no-install cap sync android
 

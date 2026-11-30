@@ -4434,6 +4434,7 @@
     } from 'firebase/auth';
     import {
       initializeFirestore,
+      enableNetwork,
       doc,
       collection,
       getDoc,
@@ -4459,12 +4460,17 @@
     const db = initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
-        experimentalLongPollingOptions: { timeoutSeconds: 20 }
+        experimentalAutoDetectLongPolling: true
       },
       firebaseConfig.firestoreDatabaseId
     );
     const auth = getAuth(app);
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => {
+        void enableNetwork(db).catch(() => {});
+      });
+    }
 
     const OperationType = {
       CREATE: 'create',
@@ -4474,6 +4480,17 @@
       GET: 'get',
       WRITE: 'write'
     };
+
+    function isOfflineFirestoreError(err) {
+      const msg = String(err?.message || err || '').toLowerCase();
+      const code = String(err?.code || '').toLowerCase();
+      return (
+        code === 'unavailable' ||
+        msg.includes('the client is offline') ||
+        msg.includes('failed to get document because the client is offline') ||
+        msg.includes('network error')
+      );
+    }
 
     function handleFirestoreError(error, operationType, path) {
       const errInfo = {
@@ -4496,16 +4513,19 @@
       return errInfo;
     }
 
-    async function testConnection(retried = false) {
+    async function testConnection(attempt = 0) {
       try {
         await getDocFromServer(doc(db, 'test', 'connection'));
       } catch (error) {
-        if (error instanceof Error && error.message.includes('the client is offline')) {
-          if (!retried) {
-            setTimeout(() => testConnection(true), 1500);
+        if (isOfflineFirestoreError(error)) {
+          if (attempt < 2) {
+            await enableNetwork(db).catch(() => {});
+            setTimeout(() => void testConnection(attempt + 1), attempt === 0 ? 1500 : 3500);
             return;
           }
-          console.error('Please check your Firebase configuration.');
+          if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+            console.error('Please check your Firebase configuration.');
+          }
           showToast('Firestore offline: check internet connection');
         }
       }
@@ -5008,12 +5028,24 @@
     async function ensureUserProfile(firebaseUser) {
       const userRef = doc(db, 'users', firebaseUser.uid);
       let snap;
-      try {
-        snap = await getDoc(userRef);
-      } catch (err) {
-        handleFirestoreError(err, OperationType.GET, `users/${firebaseUser.uid}`);
-        return;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          snap = await getDoc(userRef);
+          break;
+        } catch (err) {
+          if (isOfflineFirestoreError(err)) {
+            if (attempt < 2) {
+              await enableNetwork(db).catch(() => {});
+              await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+              continue;
+            }
+            return;
+          }
+          handleFirestoreError(err, OperationType.GET, `users/${firebaseUser.uid}`);
+          return;
+        }
       }
+      if (!snap) return;
 
       const phoneRaw = firebaseUser.phoneNumber || '';
       const phoneKey = sanitizePhoneKey(phoneRaw);
