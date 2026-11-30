@@ -1,0 +1,17 @@
+{
+  "name": "FF BATTLE ZONE — Free Fire Tournament Arena",
+  "short_name": "FF Battle Zone",
+  "description": "Competitive Free Fire esports tournament arena with instant slot booking, match rooms, wallet management, and player stats.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
+  "icons": [
+    {
+      "src": "/assets/aistudio/image_c46b053b_705aef50.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
