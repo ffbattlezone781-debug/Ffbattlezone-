@@ -28,6 +28,8 @@ import {
 } from 'firebase/firestore';
 import {
   Award,
+  Bell,
+  BellRing,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -290,6 +292,67 @@ function extractFirebaseOobCode(rawInput: string): string {
   return trimmed;
 }
 
+const MATCH_START_ALERT_WINDOW_MS = 15 * 60 * 1000;
+const ADMIN_ALERT_DISMISSED_STORAGE_KEY = 'ffbz_admin_match_alert_dismissed_v1';
+const ADMIN_ALERT_NOTIFIED_STORAGE_KEY = 'ffbz_admin_match_alert_notified_v1';
+
+function readMatchAlertMap(storageKey: string): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const cutoff = Date.now() - 6 * 3600 * 1000;
+    const clean: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const ts = Number(v || 0);
+      if (Number.isFinite(ts) && ts > cutoff) {
+        clean[k] = ts;
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function writeMatchAlertMap(storageKey: string, map: Record<string, number>): void {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function playAdminMatchAlertTone(): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const freqs = [784, 1046.5];
+    freqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.16 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.16);
+      osc.stop(now + idx * 0.16 + 0.24);
+    });
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 800);
+  } catch {
+    // Ignore Web Audio errors when autoplay is blocked
+  }
+}
+
 export const AdminApp: React.FC = () => {
   const [authLoading, setAuthLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -326,6 +389,20 @@ export const AdminApp: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  // 15-Minute Pre-Match Notification State
+  const [matchAlertNowMs, setMatchAlertNowMs] = useState(() => Date.now());
+  const [notifMenuOpen, setNotifMenuOpen] = useState(false);
+  const notifDropdownRef = useRef<HTMLDivElement | null>(null);
+  const [dismissedAlertKeys, setDismissedAlertKeys] = useState<Record<string, number>>(() =>
+    readMatchAlertMap(ADMIN_ALERT_DISMISSED_STORAGE_KEY)
+  );
+  const notifiedAlertKeysRef = useRef<Record<string, number>>(
+    readMatchAlertMap(ADMIN_ALERT_NOTIFIED_STORAGE_KEY)
+  );
+  const [browserNotifPerm, setBrowserNotifPerm] = useState<NotificationPermission>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'denied'
+  );
 
   const allowedCreateLobbies = useMemo(
     () => getLobbyAllowedModes(adminRole === 'super_admin' ? 'ALL' : assignedLobby),
@@ -808,6 +885,124 @@ export const AdminApp: React.FC = () => {
     }
     return counts;
   }, [visibleTournaments]);
+
+  const startingSoonAlerts = useMemo(() => {
+    return visibleTournaments
+      .filter((t) => {
+        if (t.status !== 'upcoming' && t.status !== 'live') return false;
+        const ts = Number(t.matchTimestampMs || 0);
+        if (ts <= 0) return false;
+        const diffMs = ts - matchAlertNowMs;
+        return diffMs > 0 && diffMs <= MATCH_START_ALERT_WINDOW_MS;
+      })
+      .map((t) => {
+        const lobby = normalizeTournamentMode(t.lobbyType || t.mode);
+        const diffMs = Math.max(0, Number(t.matchTimestampMs) - matchAlertNowMs);
+        const alertKey = `${t.id}_${t.matchTimestampMs}`;
+        return {
+          tournament: t,
+          lobby,
+          diffMs,
+          alertKey,
+          isDismissed: Boolean(dismissedAlertKeys[alertKey]),
+        };
+      })
+      .sort((a, b) => a.diffMs - b.diffMs);
+  }, [visibleTournaments, matchAlertNowMs, dismissedAlertKeys]);
+
+  const activeStartingSoonAlerts = useMemo(
+    () => startingSoonAlerts.filter((item) => !item.isDismissed),
+    [startingSoonAlerts]
+  );
+
+  // Live 5s clock ticker for 15-minute pre-match alerts
+  useEffect(() => {
+    if (!isAuthorizedAdmin) return;
+    setMatchAlertNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setMatchAlertNowMs(Date.now());
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [isAuthorizedAdmin]);
+
+  // Close notification dropdown on outside click
+  useEffect(() => {
+    if (!notifMenuOpen) return;
+    function handleOutsideClick(e: MouseEvent) {
+      if (notifDropdownRef.current && !notifDropdownRef.current.contains(e.target as Node)) {
+        setNotifMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [notifMenuOpen]);
+
+  // Fire toast, audio chime, and browser push notification when a match enters 15-min window
+  useEffect(() => {
+    if (!isAuthorizedAdmin || startingSoonAlerts.length === 0) return;
+    let added = false;
+    const nextMap = { ...notifiedAlertKeysRef.current };
+
+    for (const item of startingSoonAlerts) {
+      if (nextMap[item.alertKey]) continue;
+      nextMap[item.alertKey] = Date.now();
+      added = true;
+      const minsLeft = Math.max(1, Math.ceil(item.diffMs / 60000));
+      const titleText = `${item.lobby} start hone wala hai!`;
+      const bodyText = `"${item.tournament.name}" (${item.tournament.map} · ${item.tournament.matchTime}) ${minsLeft} min me start hoga.`;
+
+      showToast(`${titleText} "${item.tournament.name}" (${minsLeft} min bache)`);
+      playAdminMatchAlertTone();
+
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        try {
+          const notif = new Notification(titleText, {
+            body: bodyText,
+            tag: item.alertKey,
+          });
+          notif.onclick = () => {
+            window.focus();
+            setSelectedManageLobby(item.lobby);
+            setActiveScreen('manage-tournaments');
+            notif.close();
+          };
+        } catch {
+          // Ignore browser Notification constructor errors
+        }
+      }
+    }
+
+    if (added) {
+      notifiedAlertKeysRef.current = nextMap;
+      writeMatchAlertMap(ADMIN_ALERT_NOTIFIED_STORAGE_KEY, nextMap);
+    }
+  }, [isAuthorizedAdmin, startingSoonAlerts, showToast]);
+
+  function handleDismissMatchAlert(alertKey: string) {
+    setDismissedAlertKeys((prev) => {
+      const next = { ...prev, [alertKey]: Date.now() };
+      writeMatchAlertMap(ADMIN_ALERT_DISMISSED_STORAGE_KEY, next);
+      return next;
+    });
+  }
+
+  async function handleEnableBrowserAlerts() {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      showToast('Is browser me push notification supported nahi hai.', 'error');
+      return;
+    }
+    try {
+      const perm = await Notification.requestPermission();
+      setBrowserNotifPerm(perm);
+      if (perm === 'granted') {
+        showToast('Browser match alerts ON ho gaye!');
+      } else {
+        showToast('Browser notification permission allow nahi ki gayi.', 'error');
+      }
+    } catch {
+      showToast('Notification permission request fail hui.', 'error');
+    }
+  }
 
   // Record Activity Log Helper (Non-blocking audit log)
   const logAdminActivity = useCallback(
@@ -3341,6 +3536,114 @@ export const AdminApp: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* 15-Min Pre-Match Alert Bell */}
+            <div ref={notifDropdownRef} className="relative">
+              <button
+                type="button"
+                aria-label="Upcoming Match Notifications"
+                aria-expanded={notifMenuOpen}
+                onClick={() => setNotifMenuOpen((prev) => !prev)}
+                className={`relative inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition sm:px-3 ${
+                  startingSoonAlerts.length > 0
+                    ? 'border-[#FF6B00]/60 bg-[#FF6B00]/20 text-white hover:bg-[#FF6B00]/30'
+                    : 'border-white/15 bg-[#12182B] text-slate-200 hover:border-white/30'
+                }`}
+              >
+                {startingSoonAlerts.length > 0 ? (
+                  <BellRing className="h-4 w-4 text-[#FFC107]" />
+                ) : (
+                  <Bell className="h-4 w-4 text-slate-300" />
+                )}
+                {startingSoonAlerts.length > 0 && (
+                  <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-md bg-[#FF6B00] px-1 font-mono text-[11px] font-extrabold text-white tabular-nums">
+                    {startingSoonAlerts.length}
+                  </span>
+                )}
+              </button>
+
+              {notifMenuOpen && (
+                <div className="fixed inset-x-3 top-16 z-50 rounded-2xl border border-white/15 bg-[#12182B] p-4 shadow-2xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96">
+                  <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+                    <div>
+                      <div className="font-[family-name:var(--font-display)] text-sm font-bold text-white">
+                        Match Start Alerts (15 Min)
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        Start hone se 15 min pehle sabhi lobbies ka alert
+                      </div>
+                    </div>
+                    {typeof window !== 'undefined' &&
+                      'Notification' in window &&
+                      browserNotifPerm === 'default' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleEnableBrowserAlerts()}
+                          className="shrink-0 rounded-lg bg-[#FF6B00] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#ff7f24]"
+                        >
+                          Enable Push
+                        </button>
+                      )}
+                  </div>
+
+                  <div className="mt-3 max-h-80 space-y-2.5 overflow-y-auto">
+                    {startingSoonAlerts.length === 0 ? (
+                      <div className="rounded-xl border border-white/10 bg-[#0A0A0F]/60 p-4 text-center text-xs text-slate-400">
+                        Abhi agle 15 minutes me koi match start nahi hone wala hai.
+                      </div>
+                    ) : (
+                      startingSoonAlerts.map((item) => {
+                        const minsLeft = Math.max(1, Math.ceil(item.diffMs / 60000));
+                        return (
+                          <div
+                            key={item.alertKey}
+                            className="rounded-xl border border-[#FF6B00]/35 bg-[#0A0A0F]/90 p-3"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="rounded-md bg-[#FF6B00]/20 px-2 py-0.5 text-[10px] font-extrabold tracking-wider text-[#FF9E5E] uppercase">
+                                {item.lobby}
+                              </span>
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-[#FFC107] tabular-nums">
+                                <Clock className="h-3 w-3" />
+                                {formatAdminCountdown(item.diffMs)} ({minsLeft}m)
+                              </span>
+                            </div>
+                            <div className="mt-1.5 text-xs font-bold text-white">
+                              {item.lobby} start hone wala hai!
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-slate-300">
+                              {item.tournament.name} · {item.tournament.map} · {item.tournament.matchTime}
+                            </div>
+                            <div className="mt-2.5 flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedManageLobby(item.lobby);
+                                  setActiveScreen('manage-tournaments');
+                                  setNotifMenuOpen(false);
+                                }}
+                                className="inline-flex min-h-[34px] flex-1 items-center justify-center rounded-lg bg-[#FF6B00] px-3 text-[11px] font-bold text-white hover:bg-[#ff7f24]"
+                              >
+                                Open {item.lobby}
+                              </button>
+                              {!item.isDismissed && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDismissMatchAlert(item.alertKey)}
+                                  className="inline-flex min-h-[34px] items-center justify-center rounded-lg border border-white/15 bg-white/5 px-2.5 text-[11px] font-bold text-slate-300 hover:text-white"
+                                >
+                                  Dismiss
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             {isSuperAdmin && (
               <>
                 <button
@@ -3374,6 +3677,63 @@ export const AdminApp: React.FC = () => {
 
         {/* Active Screen Viewport */}
         <main className="mx-auto w-full max-w-[1320px] flex-1 p-4 sm:p-6 lg:p-8">
+          {/* 15-Minute Pre-Match Alert Banner */}
+          {activeStartingSoonAlerts.length > 0 && (
+            <div className="mb-5 space-y-2.5" role="region" aria-label="15-minute pre-match alerts">
+              {activeStartingSoonAlerts.map((item) => {
+                const minsLeft = Math.max(1, Math.ceil(item.diffMs / 60000));
+                return (
+                  <div
+                    key={item.alertKey}
+                    className="flex flex-col justify-between gap-3 rounded-2xl border border-[#FF6B00]/55 bg-gradient-to-r from-[#FF6B00]/20 via-[#12182B] to-[#12182B] p-4 shadow-lg sm:flex-row sm:items-center"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FF6B00] text-white">
+                        <BellRing className="h-5 w-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-[#FFC107] px-2 py-0.5 text-[10px] font-extrabold tracking-wider text-[#0A0A0F] uppercase">
+                            {item.lobby}
+                          </span>
+                          <span className="font-mono text-xs font-bold text-[#FFC107] tabular-nums">
+                            {formatAdminCountdown(item.diffMs)} ({minsLeft} min left)
+                          </span>
+                        </div>
+                        <div className="mt-1 font-[family-name:var(--font-display)] text-sm font-bold text-white sm:text-base">
+                          {item.lobby} start hone wala hai — {item.tournament.name}
+                        </div>
+                        <div className="mt-0.5 text-xs text-slate-300">
+                          {item.tournament.matchType || 'Solo'} · {item.tournament.map} · {item.tournament.matchDate} {item.tournament.matchTime} · Slots {item.tournament.slotsFilled}/{item.tournament.slotsTotal}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedManageLobby(item.lobby);
+                          setActiveScreen('manage-tournaments');
+                        }}
+                        className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#FF6B00] px-4 text-xs font-bold text-white transition hover:bg-[#ff7f24]"
+                      >
+                        Manage {item.lobby}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Dismiss match alert"
+                        onClick={() => handleDismissMatchAlert(item.alertKey)}
+                        className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-300 hover:text-white"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {activeScreen === 'dashboard' && (
             !readyMap.tournaments ||
             (isSuperAdmin && (!readyMap.users || !readyMap.withdrawals || !readyMap.deposits)) ? (
