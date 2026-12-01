@@ -4412,8 +4412,8 @@
             <div id="profile-notif-drawer" class="notif-drawer">
               <div class="notif-drawer-row">
                 <div style="min-width:0;">
-                  <div style="font-size:0.86rem; font-weight:700; color:#111827;">Outside &amp; Match Alerts</div>
-                  <div id="profile-notif-perm-hint" style="font-size:0.74rem; color:#4B5563; margin-top:2px;">App band ho tab bhi notification aayegi</div>
+                  <div style="font-size:0.86rem; font-weight:700; color:#111827;">Match &amp; App Alerts</div>
+                  <div id="profile-notif-perm-hint" style="font-size:0.74rem; color:#4B5563; margin-top:2px;">Live match, Room ID &amp; wallet alerts</div>
                 </div>
                 <button type="button" id="profile-notif-switch" class="notif-switch on" role="switch" aria-checked="true" aria-label="Toggle Notifications On or Off" onclick="toggleMatchAlerts()">
                   <span class="notif-switch-knob"></span>
@@ -9402,24 +9402,24 @@
       const hint = document.getElementById('profile-notif-perm-hint');
       if (hint) {
         if (!enabled) {
-          hint.textContent = 'Notifications OFF hain — switch tap karke ON karein';
+          hint.textContent = 'Notifications are OFF';
         } else if (perm === 'denied') {
-          hint.textContent = 'Device/Browser settings me Notifications allow karein';
+          hint.textContent = 'Notifications blocked in device/browser settings';
         } else if (perm === 'granted') {
-          hint.textContent = 'ON — App band ho tab bhi har alert bahar aayegi';
+          hint.textContent = 'Notifications are ON';
         } else {
-          hint.textContent = 'ON — Outside alerts active karne ke liye allow karein';
+          hint.textContent = 'Tap switch or Test to enable alerts';
         }
       }
       const modalHint = document.getElementById('modal-notif-perm-hint');
       if (modalHint) {
         modalHint.textContent = !enabled
-          ? 'Notifications OFF hain'
+          ? 'Notifications are OFF'
           : perm === 'denied'
-            ? 'Device/Browser settings me Notification permission allow karein'
+            ? 'Allow Notifications in device/browser settings'
             : perm === 'granted'
-              ? 'ON — App close hone par bhi bahar notifications aayengi'
-              : 'ON — Switch tap ya Test dabake permission allow karein';
+              ? 'Notifications are ON'
+              : 'Tap switch or Test to enable alerts';
       }
     }
 
@@ -9886,11 +9886,11 @@
       openModal(`
         <div class="modal-icon-circle">&#128276;</div>
         <h3 class="modal-title">NOTIFICATIONS</h3>
-        <p class="modal-subtitle">Match reminders, Room ID &amp; Pass, Results aur Wallet updates app ke bahar bhi paayein.</p>
+        <p class="modal-subtitle">Match reminders, Room ID &amp; Password, Results &amp; Wallet alerts.</p>
         <div class="notif-drawer open" style="margin:12px 0; text-align:left;">
           <div class="notif-drawer-row">
             <div style="min-width:0;">
-              <div style="font-size:0.88rem; font-weight:700; color:#111827;">Outside &amp; Match Alerts</div>
+              <div style="font-size:0.88rem; font-weight:700; color:#111827;">Match &amp; App Alerts</div>
               <div id="modal-notif-perm-hint" style="font-size:0.74rem; color:#4B5563; margin-top:2px;"></div>
             </div>
             <button type="button" id="modal-notif-switch" class="notif-switch ${enabled ? 'on' : ''}" role="switch" aria-checked="${enabled ? 'true' : 'false'}" aria-label="Toggle Notifications On or Off" onclick="toggleMatchAlerts()">
@@ -9916,7 +9916,7 @@
       if (perm === 'granted') {
         await sendBrowserNotification(
           'FF BATTLE ZONE Alerts Active!',
-          'App band ho ya background me ho, ab har notification bahar aayegi.',
+          'You will receive live push alerts for Match Reminders, Room ID, Winner & Wallet updates.',
           { tag: `ffbz-test-${Date.now()}`, force: true }
         );
         showToast('Test notification sent! Check notification bar.');
