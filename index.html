@@ -1857,6 +1857,80 @@
       flex-shrink: 0;
     }
     .profile-row-val { font-size: 1.15rem; color: #6B7280; font-weight: 500; white-space: nowrap; line-height: 1; }
+    .profile-notif-right { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .profile-notif-state { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.03em; }
+    .profile-notif-arrow {
+      width: 22px;
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #6B7280;
+      transition: transform 0.22s var(--ease-out), color 0.16s;
+    }
+    .profile-row-btn.is-expanded .profile-notif-arrow {
+      transform: rotate(90deg);
+      color: #8B5CFF;
+    }
+    .notif-drawer {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      padding: 14px 16px;
+      border-radius: 16px;
+      background: #F8FAFC;
+      border: 1px solid #E5E7EB;
+      margin-top: -2px;
+    }
+    .notif-drawer.open { display: flex; }
+    .notif-drawer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .notif-switch {
+      width: 50px;
+      height: 28px;
+      border-radius: 999px;
+      border: none;
+      background: #CBD5E1;
+      padding: 3px;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.2s var(--ease-out);
+      flex-shrink: 0;
+    }
+    .notif-switch.on { background: #10B981; }
+    .notif-switch-knob {
+      display: block;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
+      transform: translateX(0);
+      transition: transform 0.2s var(--ease-out);
+    }
+    .notif-switch.on .notif-switch-knob { transform: translateX(22px); }
+    .notif-drawer-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .notif-test-btn {
+      flex: 1;
+      min-height: 36px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid #DDD6FE;
+      background: #FFFFFF;
+      color: #7C3AED;
+      font-family: var(--font-display);
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
 
     /* HELP & SUPPORT PAGE */
     .support-page-wrap {
@@ -3925,7 +3999,7 @@
         </a>
 
         <div class="header-right">
-          <button type="button" class="header-bell-btn glass-icon-tile glass-blue ripple-trigger" aria-label="Push Notifications" onclick="enableBrowserNotifications()">
+          <button type="button" class="header-bell-btn glass-icon-tile glass-blue ripple-trigger" aria-label="Push Notifications" onclick="openNotificationsControlModal()">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
             <span id="header-bell-dot" class="header-bell-dot">!</span>
           </button>
@@ -4321,15 +4395,34 @@
               </span>
               <span class="profile-row-val">&rsaquo;</span>
             </button>
-            <button type="button" class="profile-row-btn" onclick="enableBrowserNotifications()">
+            <button type="button" class="profile-row-btn" id="profile-notif-row-btn" onclick="toggleProfileNotifDrawer()">
               <span class="profile-row-left">
                 <span class="profile-row-icon" aria-hidden="true">
                   <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
                 </span>
                 <span>Notifications</span>
               </span>
-              <span class="profile-row-val">&rsaquo;</span>
+              <span class="profile-notif-right">
+                <span id="profile-notif-status" class="profile-notif-state">ON</span>
+                <span class="profile-notif-arrow" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                </span>
+              </span>
             </button>
+            <div id="profile-notif-drawer" class="notif-drawer">
+              <div class="notif-drawer-row">
+                <div style="min-width:0;">
+                  <div style="font-size:0.86rem; font-weight:700; color:#111827;">Outside &amp; Match Alerts</div>
+                  <div id="profile-notif-perm-hint" style="font-size:0.74rem; color:#4B5563; margin-top:2px;">App band ho tab bhi notification aayegi</div>
+                </div>
+                <button type="button" id="profile-notif-switch" class="notif-switch on" role="switch" aria-checked="true" aria-label="Toggle Notifications On or Off" onclick="toggleMatchAlerts()">
+                  <span class="notif-switch-knob"></span>
+                </button>
+              </div>
+              <div class="notif-drawer-actions">
+                <button type="button" class="notif-test-btn ripple-trigger" onclick="sendTestOutsideNotification()">Test Notification</button>
+              </div>
+            </div>
             <button type="button" class="profile-row-btn" id="profile-auth-action-btn" onclick="handleAuthButtonClick()">
               <span class="profile-row-left">
                 <span class="profile-row-icon" aria-hidden="true">
@@ -4451,6 +4544,8 @@
       writeBatch,
       serverTimestamp
     } from 'firebase/firestore';
+    import { Capacitor } from '@capacitor/core';
+    import { LocalNotifications } from '@capacitor/local-notifications';
     import firebaseConfig from './firebase-applet-config.json';
 
     /* ============================================================
@@ -4582,6 +4677,8 @@
     const roomUnsubsByTournament = new Map();
     let withdrawalsBaselineLoaded = false;
     const prevWithdrawalStatusById = new Map();
+    let depositsBaselineLoaded = false;
+    const prevDepositStatusById = new Map();
     let resultsBaselineLoaded = false;
     const knownResultKeys = new Set();
     let tournamentsBaselineLoaded = false;
@@ -4681,9 +4778,8 @@
               <div class="skel skel-sm" style="width:36%;"></div>
             </div>
           </div>
-          <div style="display:flex; flex-direction:column; align-items:flex-end; gap:5px;">
-            <div class="skel skel-line" style="width:58px;"></div>
-            <div class="skel skel-sm" style="width:40px;"></div>
+          <div style="display:flex; flex-direction:column; align-items:flex-end;">
+            <div class="skel skel-line" style="width:52px;"></div>
           </div>
         </div>
       `).join('');
@@ -5175,6 +5271,8 @@
       depositsLoaded = false;
       withdrawalsBaselineLoaded = false;
       prevWithdrawalStatusById.clear();
+      depositsBaselineLoaded = false;
+      prevDepositStatusById.clear();
       resultsBaselineLoaded = false;
       knownResultKeys.clear();
       txBaselineLoaded = false;
@@ -5183,6 +5281,7 @@
       prevBannedState = false;
       lastBanNotificationAt = 0;
       autoRefundingJoinIds.clear();
+      void syncScheduledMatchNotifications();
     }
 
     const autoRefundingJoinIds = new Set();
@@ -5318,6 +5417,7 @@
         renderMyMatches();
         checkUnlockedRooms();
         checkFiveMinuteReminders(Date.now());
+        void syncScheduledMatchNotifications();
         void autoRefundCancelledJoins();
       }, (err) => {
         joinsLoaded = true;
@@ -5325,6 +5425,8 @@
         renderMyContestCounts();
         handleFirestoreError(err, OperationType.LIST, 'joins');
       });
+
+      const notifSnap = getPersistedNotifSnapshot(uid);
 
       const txQ = query(collection(db, 'transactions'), where('userId', '==', uid));
       unsubTx = onSnapshot(txQ, (snap) => {
@@ -5335,6 +5437,8 @@
 
         if (!txBaselineLoaded) {
           txBaselineLoaded = true;
+          const hadSavedTx = Array.isArray(notifSnap.txIds);
+          const savedTxSet = new Set(notifSnap.txIds || []);
           list.forEach((tx) => {
             knownTxIds.add(tx.id);
             if (
@@ -5346,8 +5450,17 @@
               markSeenReferBonusTx(uid, tx.id);
               seenBonusSet.add(tx.id);
               triggerReferBonusNotification(tx);
+            } else if (
+              hadSavedTx &&
+              !savedTxSet.has(tx.id) &&
+              tx.category === 'refund' &&
+              tx.status === 'completed' &&
+              String(tx.title || '').toLowerCase().includes('cancelled')
+            ) {
+              triggerMatchRefundNotification(tx);
             }
           });
+          savePersistedNotifSnapshot(uid, { txIds: Array.from(knownTxIds).slice(-200) });
         } else {
           list.forEach((tx) => {
             if (!knownTxIds.has(tx.id)) {
@@ -5370,10 +5483,12 @@
               }
             }
           });
+          savePersistedNotifSnapshot(uid, { txIds: Array.from(knownTxIds).slice(-200) });
         }
 
         state.transactions = list;
         renderWalletHistory();
+        void syncBgNotificationState();
       }, (err) => {
         txLoaded = true;
         renderWalletHistory();
@@ -5387,7 +5502,18 @@
           .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
 
         if (!withdrawalsBaselineLoaded) {
-          list.forEach((w) => prevWithdrawalStatusById.set(w.id, w.status));
+          const savedWd = notifSnap.wdStatuses || null;
+          list.forEach((w) => {
+            const prevStatus = savedWd ? savedWd[w.id] : undefined;
+            prevWithdrawalStatusById.set(w.id, w.status);
+            if (savedWd && prevStatus !== undefined && prevStatus !== w.status) {
+              if (w.status === 'approved') {
+                triggerWithdrawalApprovedNotification(w);
+              } else if (w.status === 'rejected') {
+                triggerWithdrawalRejectedNotification(w);
+              }
+            }
+          });
           withdrawalsBaselineLoaded = true;
         } else {
           list.forEach((w) => {
@@ -5397,15 +5523,17 @@
               if (w.status === 'approved') {
                 triggerWithdrawalApprovedNotification(w);
               } else if (w.status === 'rejected') {
-                showToast(`Withdrawal ₹${w.amount} rejected & refunded to wallet.`);
+                triggerWithdrawalRejectedNotification(w);
               }
             }
           });
         }
+        savePersistedNotifSnapshot(uid, { wdStatuses: Object.fromEntries(prevWithdrawalStatusById.entries()) });
 
         state.withdrawals = list;
         renderWalletHistory();
         renderWalletSummary();
+        void syncBgNotificationState();
       }, (err) => {
         withdrawalsLoaded = true;
         renderWalletHistory();
@@ -5415,9 +5543,35 @@
       const depQ = query(collection(db, 'deposit_requests'), where('userId', '==', uid));
       unsubDepositReqs = onSnapshot(depQ, (snap) => {
         depositsLoaded = true;
-        state.depositRequests = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
           .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+
+        if (!depositsBaselineLoaded) {
+          const savedDep = notifSnap.depStatuses || null;
+          list.forEach((dep) => {
+            const prevStatus = savedDep ? savedDep[dep.id] : undefined;
+            prevDepositStatusById.set(dep.id, dep.status);
+            if (savedDep && prevStatus !== undefined && prevStatus !== dep.status && (dep.status === 'approved' || dep.status === 'rejected')) {
+              triggerDepositStatusNotification(dep);
+            }
+          });
+          depositsBaselineLoaded = true;
+        } else {
+          list.forEach((dep) => {
+            const prevStatus = prevDepositStatusById.get(dep.id);
+            if (prevStatus !== dep.status) {
+              prevDepositStatusById.set(dep.id, dep.status);
+              if (prevStatus !== undefined && (dep.status === 'approved' || dep.status === 'rejected')) {
+                triggerDepositStatusNotification(dep);
+              }
+            }
+          });
+        }
+        savePersistedNotifSnapshot(uid, { depStatuses: Object.fromEntries(prevDepositStatusById.entries()) });
+
+        state.depositRequests = list;
         renderWalletHistory();
+        void syncBgNotificationState();
       }, (err) => {
         depositsLoaded = true;
         renderWalletHistory();
@@ -5426,12 +5580,24 @@
 
       unsubResults = onSnapshot(collection(db, 'results'), (snap) => {
         if (!resultsBaselineLoaded) {
+          const hadSavedRes = Array.isArray(notifSnap.resultKeys);
+          const savedResSet = new Set(notifSnap.resultKeys || []);
           snap.docs.forEach((d) => {
             const data = d.data();
             const ts = data.publishedAt?.toMillis?.() || 0;
-            knownResultKeys.add(`${d.id}_${ts}`);
+            const resKey = `${d.id}_${ts}`;
+            knownResultKeys.add(resKey);
+            if (hadSavedRes && !savedResSet.has(resKey)) {
+              const r = { id: d.id, ...data };
+              const joinedIt = state.joins.some((j) => j.tournamentId === d.id) || r.winnerUserId === uid;
+              if (joinedIt) {
+                triggerWinnerAnnouncedNotification(r);
+              }
+            }
           });
           resultsBaselineLoaded = true;
+          savePersistedNotifSnapshot(uid, { resultKeys: Array.from(knownResultKeys).slice(-100) });
+          void syncBgNotificationState();
           return;
         }
         snap.docChanges().forEach((change) => {
@@ -5445,6 +5611,8 @@
             }
           }
         });
+        savePersistedNotifSnapshot(uid, { resultKeys: Array.from(knownResultKeys).slice(-100) });
+        void syncBgNotificationState();
       }, (err) => handleFirestoreError(err, OperationType.LIST, 'results'));
     }
 
@@ -5581,6 +5749,7 @@
       renderMyMatches();
       renderMyContestCounts();
       checkUnlockedRooms();
+      void syncScheduledMatchNotifications();
       void autoRefundCancelledJoins();
     }, (err) => {
       handleFirestoreError(err, OperationType.LIST, 'tournaments');
@@ -8657,19 +8826,20 @@
         <button type="button" class="secondary-btn" onclick="closeModal()">Close</button>
       `);
       try {
-        const snap = await getDocs(query(collection(db, 'leaderboard'), orderBy('kills', 'desc'), limit(10)));
-        const rows = snap.docs.map((d, idx) => {
-          const p = d.data();
+        const snap = await getDocs(query(collection(db, 'leaderboard'), orderBy('totalWinnings', 'desc'), limit(10)));
+        const sorted = snap.docs
+          .map((d) => d.data())
+          .sort((a, b) => Number(b.totalWinnings || 0) - Number(a.totalWinnings || 0));
+        const rows = sorted.map((p, idx) => {
           return `
             <div class="leaderboard-row">
               <div>
                 <strong class="font-num" style="color:var(--neon-gold);">#${idx + 1}</strong>
                 <span style="font-weight:600; margin-left:6px;">${p.name}</span>
-                <div style="font-size:0.72rem; color:var(--text-secondary);">UID: ${p.ffUid} · Wins: ${p.wins}</div>
+                <div style="font-size:0.72rem; color:var(--text-secondary);">UID: ${p.ffUid}</div>
               </div>
               <div style="text-align:right;">
-                <div class="font-num" style="color:var(--neon-red); font-weight:800;">${p.kills} Kills</div>
-                <div class="font-num" style="font-size:0.74rem; color:var(--emerald);">₹${p.totalWinnings}</div>
+                <div class="font-num" style="font-size:0.86rem; font-weight:800; color:var(--emerald);">₹${Number(p.totalWinnings || 0)}</div>
               </div>
             </div>
           `;
@@ -8947,13 +9117,221 @@
     window.showToast = showToast;
 
     /* ============================================================
-       5-MINUTE PRE-MATCH PUSH NOTIFICATION SIMULATION
+       NOTIFICATIONS ENGINE (IN-APP + OUTSIDE-APP ANDROID / PWA)
     ============================================================ */
     const REMINDED_STORAGE_KEY = 'ff_reminded_matches_v1';
     const ALERTS_ENABLED_KEY = 'ff_match_alerts_enabled';
+    const NATIVE_SCHED_IDS_KEY = 'ffbz_native_sched_ids_v1';
+    const NOTIF_SNAP_KEY_PREFIX = 'ffbz_notif_snap_v1_';
+    const BG_DB_NAME = 'ffbz_bg_db';
+    const BG_STORE_NAME = 'state';
     const remindedSessionSet = new Set();
     let activePushAlert = null;
     let pushAutoHideTimer = null;
+    let nativeNotifPerm = 'prompt';
+    let nativeChannelReady = false;
+
+    function isNativeApp() {
+      try {
+        return typeof Capacitor !== 'undefined' && typeof Capacitor.isNativePlatform === 'function' && Capacitor.isNativePlatform();
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function hashStringToNotifId(str) {
+      let hash = 0;
+      const s = String(str || 'ffbz');
+      for (let i = 0; i < s.length; i++) {
+        hash = ((hash << 5) - hash + s.charCodeAt(i)) | 0;
+      }
+      return (Math.abs(hash) % 1800000000) + 200000;
+    }
+
+    function getPersistedNotifSnapshot(uid) {
+      if (!uid) return {};
+      try {
+        const raw = localStorage.getItem(`${NOTIF_SNAP_KEY_PREFIX}${uid}`);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function savePersistedNotifSnapshot(uid, partial) {
+      if (!uid) return;
+      try {
+        const prev = getPersistedNotifSnapshot(uid);
+        localStorage.setItem(`${NOTIF_SNAP_KEY_PREFIX}${uid}`, JSON.stringify({ ...prev, ...partial }));
+      } catch (e) {}
+    }
+
+    function openBgIndexedDb() {
+      return new Promise((resolve, reject) => {
+        if (typeof indexedDB === 'undefined') {
+          reject(new Error('No IndexedDB'));
+          return;
+        }
+        const req = indexedDB.open(BG_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const idb = req.result;
+          if (!idb.objectStoreNames.contains(BG_STORE_NAME)) {
+            idb.createObjectStore(BG_STORE_NAME);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function syncBgNotificationState() {
+      try {
+        const enabled = isMatchAlertsEnabled();
+        const activeJoins = (state.joins || [])
+          .filter((j) => j && j.status === 'joined')
+          .slice(0, 25)
+          .map((j) => ({
+            tournamentId: j.tournamentId,
+            tournamentName: j.tournamentName,
+            mode: j.mode,
+            map: j.map,
+            slotNumber: j.slotNumber || 1,
+            matchTimestampMs: Number(j.matchTimestampMs || 0),
+            status: j.status
+          }));
+        const payload = {
+          uid: state.user?.uid || '',
+          alertsEnabled: enabled,
+          projectId: firebaseConfig.projectId,
+          databaseId: firebaseConfig.firestoreDatabaseId || '(default)',
+          apiKey: firebaseConfig.apiKey,
+          joins: activeJoins,
+          reminded: getRemindedKeys(),
+          knownWdStatuses: Object.fromEntries(prevWithdrawalStatusById.entries()),
+          knownDepStatuses: Object.fromEntries(prevDepositStatusById.entries()),
+          knownTxIds: Array.from(knownTxIds).slice(-200),
+          knownResultKeys: Array.from(knownResultKeys).slice(-100),
+          updatedAt: Date.now()
+        };
+        const idb = await openBgIndexedDb();
+        await new Promise((resolve) => {
+          const tx = idb.transaction(BG_STORE_NAME, 'readwrite');
+          tx.objectStore(BG_STORE_NAME).put(payload, 'config');
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration('/sw.js')
+            || await navigator.serviceWorker.getRegistration();
+          const target = reg?.active || navigator.serviceWorker.controller;
+          if (target) {
+            target.postMessage({ type: 'FFBZ_SYNC_STATE', payload });
+          }
+        }
+      } catch (e) {}
+    }
+
+    async function initNativeNotifications() {
+      if (!isNativeApp()) return;
+      try {
+        if (!nativeChannelReady) {
+          await LocalNotifications.createChannel({
+            id: 'ffbz_alerts',
+            name: 'FF Battle Zone Alerts',
+            description: 'Match reminders, Room ID & Password, Results, Wallet & Account alerts',
+            importance: 5,
+            visibility: 1,
+            sound: 'default',
+            vibration: true
+          }).catch(() => {});
+          nativeChannelReady = true;
+        }
+        const status = await LocalNotifications.checkPermissions();
+        nativeNotifPerm = status?.display || 'prompt';
+        if (isMatchAlertsEnabled() && (nativeNotifPerm === 'prompt' || nativeNotifPerm === 'prompt-with-rationale')) {
+          const req = await LocalNotifications.requestPermissions().catch(() => null);
+          if (req?.display) nativeNotifPerm = req.display;
+        }
+        LocalNotifications.addListener('localNotificationActionPerformed', (ev) => {
+          const tab = ev?.notification?.extra?.targetTab;
+          if (tab) switchTab(tab);
+        }).catch(() => {});
+      } catch (e) {}
+      updateAlertToggleUi();
+    }
+
+    async function syncScheduledMatchNotifications() {
+      await syncBgNotificationState();
+      if (!isNativeApp()) return;
+      try {
+        let prevIds = [];
+        try {
+          const raw = localStorage.getItem(NATIVE_SCHED_IDS_KEY);
+          prevIds = raw ? JSON.parse(raw) : [];
+        } catch (e) { prevIds = []; }
+        if (Array.isArray(prevIds) && prevIds.length > 0) {
+          await LocalNotifications.cancel({
+            notifications: prevIds.map((id) => ({ id: Number(id) })).filter((x) => Number.isFinite(x.id))
+          }).catch(() => {});
+        }
+
+        if (!isMatchAlertsEnabled() || !state.user || !Array.isArray(state.joins) || state.joins.length === 0) {
+          try { localStorage.setItem(NATIVE_SCHED_IDS_KEY, '[]'); } catch (e) {}
+          return;
+        }
+
+        const status = await LocalNotifications.checkPermissions().catch(() => ({ display: nativeNotifPerm }));
+        nativeNotifPerm = status?.display || nativeNotifPerm;
+        if (nativeNotifPerm !== 'granted') return;
+
+        const now = Date.now();
+        const tournById = new Map(state.tournaments.map((t) => [t.id, t]));
+        const toSchedule = [];
+        const newIds = [];
+
+        for (const j of state.joins) {
+          if (!isJoinActiveInMyMatches(j, tournById, now)) continue;
+          const startMs = Number(j.matchTimestampMs || 0);
+          if (!startMs) continue;
+
+          const fiveMinMs = startMs - 300000;
+          if (fiveMinMs > now + 5000) {
+            const id5 = (Math.abs(hashStringToNotifId(`5m_${state.user.uid}_${j.tournamentId}`)) % 90000) + 100000;
+            newIds.push(id5);
+            toSchedule.push({
+              id: id5,
+              title: 'FF BATTLE ZONE: Match Starts in 5m!',
+              body: `${j.tournamentName || 'Tournament'} (Slot #${j.slotNumber || 1}) — Check Room ID now.`,
+              channelId: 'ffbz_alerts',
+              smallIcon: 'ic_launcher',
+              schedule: { at: new Date(fiveMinMs), allowWhileIdle: true },
+              extra: { targetTab: 'matches', url: '/?tab=matches' }
+            });
+          }
+
+          if (startMs > now + 5000) {
+            const idStart = (Math.abs(hashStringToNotifId(`st_${state.user.uid}_${j.tournamentId}`)) % 90000) + 100000;
+            if (!newIds.includes(idStart)) {
+              newIds.push(idStart);
+              toSchedule.push({
+                id: idStart,
+                title: 'Tournament Starts Now!',
+                body: `${j.tournamentName || 'Tournament'} (Slot #${j.slotNumber || 1}) is LIVE. Enter the match room immediately!`,
+                channelId: 'ffbz_alerts',
+                smallIcon: 'ic_launcher',
+                schedule: { at: new Date(startMs), allowWhileIdle: true },
+                extra: { targetTab: 'matches', url: '/?tab=matches' }
+              });
+            }
+          }
+        }
+
+        if (toSchedule.length > 0) {
+          await LocalNotifications.schedule({ notifications: toSchedule }).catch(() => {});
+        }
+        try { localStorage.setItem(NATIVE_SCHED_IDS_KEY, JSON.stringify(newIds)); } catch (e) {}
+      } catch (e) {}
+    }
 
     function isMatchAlertsEnabled() {
       try {
@@ -8963,9 +9341,14 @@
       }
     }
 
+    function getCurrentNotifPermission() {
+      if (isNativeApp()) return nativeNotifPerm;
+      return typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    }
+
     function updateAlertToggleUi() {
       const enabled = isMatchAlertsEnabled();
-      const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+      const perm = getCurrentNotifPermission();
       const btn = document.getElementById('push-alerts-toggle-btn');
       if (btn) {
         btn.classList.toggle('active', enabled);
@@ -8980,7 +9363,7 @@
       const bellDot = document.getElementById('header-bell-dot');
       if (bellDot) {
         if (!enabled) {
-          bellDot.textContent = '0';
+          bellDot.textContent = 'OFF';
           bellDot.style.background = '#64748B';
         } else if (perm === 'granted') {
           bellDot.textContent = 'ON';
@@ -8993,18 +9376,50 @@
       const profStatus = document.getElementById('profile-notif-status');
       if (profStatus) {
         if (!enabled) {
-          profStatus.textContent = 'Paused ›';
+          profStatus.textContent = 'OFF';
           profStatus.style.color = 'var(--text-muted)';
         } else if (perm === 'granted') {
-          profStatus.textContent = 'Enabled (Live) ›';
+          profStatus.textContent = 'ON';
           profStatus.style.color = 'var(--emerald)';
         } else if (perm === 'denied') {
-          profStatus.textContent = 'Blocked in Browser ›';
+          profStatus.textContent = 'Blocked';
           profStatus.style.color = 'var(--neon-red)';
         } else {
-          profStatus.textContent = 'Tap to Enable ›';
-          profStatus.style.color = 'var(--neon-gold)';
+          profStatus.textContent = 'ON';
+          profStatus.style.color = '#8B5CFF';
         }
+      }
+      const profSwitch = document.getElementById('profile-notif-switch');
+      if (profSwitch) {
+        profSwitch.classList.toggle('on', enabled);
+        profSwitch.setAttribute('aria-checked', enabled ? 'true' : 'false');
+      }
+      const modalSwitch = document.getElementById('modal-notif-switch');
+      if (modalSwitch) {
+        modalSwitch.classList.toggle('on', enabled);
+        modalSwitch.setAttribute('aria-checked', enabled ? 'true' : 'false');
+      }
+      const hint = document.getElementById('profile-notif-perm-hint');
+      if (hint) {
+        if (!enabled) {
+          hint.textContent = 'Notifications OFF hain — switch tap karke ON karein';
+        } else if (perm === 'denied') {
+          hint.textContent = 'Device/Browser settings me Notifications allow karein';
+        } else if (perm === 'granted') {
+          hint.textContent = 'ON — App band ho tab bhi har alert bahar aayegi';
+        } else {
+          hint.textContent = 'ON — Outside alerts active karne ke liye allow karein';
+        }
+      }
+      const modalHint = document.getElementById('modal-notif-perm-hint');
+      if (modalHint) {
+        modalHint.textContent = !enabled
+          ? 'Notifications OFF hain'
+          : perm === 'denied'
+            ? 'Device/Browser settings me Notification permission allow karein'
+            : perm === 'granted'
+              ? 'ON — App close hone par bhi bahar notifications aayengi'
+              : 'ON — Switch tap ya Test dabake permission allow karein';
       }
     }
 
@@ -9024,6 +9439,7 @@
         map[key] = Date.now();
         localStorage.setItem(REMINDED_STORAGE_KEY, JSON.stringify(map));
       } catch (e) {}
+      void syncBgNotificationState();
     }
 
     function hasMatchBeenReminded(key) {
@@ -9055,14 +9471,52 @@
 
     async function sendBrowserNotification(title, body, options = {}) {
       if (!options.force && !isMatchAlertsEnabled()) return;
-      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+
+      if (isNativeApp()) {
+        try {
+          if (!nativeChannelReady) await initNativeNotifications();
+          let perm = nativeNotifPerm;
+          if (perm !== 'granted' && options.requestIfPrompt) {
+            const req = await LocalNotifications.requestPermissions().catch(() => null);
+            if (req?.display) {
+              perm = req.display;
+              nativeNotifPerm = req.display;
+              updateAlertToggleUi();
+            }
+          }
+          if (perm !== 'granted') return;
+          const id = hashStringToNotifId(options.tag || `${title}_${Date.now()}`);
+          await LocalNotifications.schedule({
+            notifications: [{
+              id,
+              title,
+              body,
+              channelId: 'ffbz_alerts',
+              smallIcon: 'ic_launcher',
+              extra: { targetTab: options.targetTab || 'matches', url: options.url || '/' }
+            }]
+          });
+        } catch (e) {}
+        return;
+      }
+
+      if (typeof Notification === 'undefined') return;
+      if (Notification.permission === 'default' && options.requestIfPrompt) {
+        try {
+          await Notification.requestPermission();
+          updateAlertToggleUi();
+        } catch (e) {}
+      }
+      if (Notification.permission !== 'granted') return;
+      const targetTab = options.targetTab || 'matches';
       const payload = {
         body,
         icon: '/assets/aistudio/image_c46b053b_705aef50.jpg',
         badge: '/assets/aistudio/image_c46b053b_705aef50.jpg',
         tag: options.tag || 'ff-battle-zone-alert',
         renotify: true,
-        data: { url: options.url || '/' }
+        requireInteraction: Boolean(options.requireInteraction),
+        data: { url: options.url || `/?tab=${encodeURIComponent(targetTab)}`, targetTab }
       };
       try {
         if ('serviceWorker' in navigator) {
@@ -9315,6 +9769,49 @@
       );
     }
 
+    function triggerWithdrawalRejectedNotification(wdObj) {
+      if (!isMatchAlertsEnabled()) return;
+      playNotificationChime();
+      const amt = Number(wdObj.amount || 0);
+      showEventAlertBanner({
+        kicker: 'FF BATTLE ZONE · WITHDRAWAL REFUNDED',
+        title: `₹${amt} WITHDRAWAL REJECTED`,
+        bodyHtml: `Withdrawal <strong>₹${amt}</strong> reject hua aur coins wallet me refund kar diye gaye hain.`,
+        ctaLabel: 'Open Wallet',
+        targetTab: 'wallet'
+      });
+      showToast(`Withdrawal ₹${amt} rejected & refunded to wallet.`);
+      sendBrowserNotification(
+        `Withdrawal Rejected: ₹${amt}`,
+        `Withdrawal ₹${amt} rejected & refunded to your wallet.`,
+        { tag: `ffbz-withdraw-rej-${wdObj.id || amt}`, targetTab: 'wallet' }
+      );
+    }
+
+    function triggerDepositStatusNotification(depObj) {
+      if (!isMatchAlertsEnabled()) return;
+      playNotificationChime();
+      const amt = Number(depObj.amount || 0);
+      const approved = depObj.status === 'approved';
+      showEventAlertBanner({
+        kicker: approved ? 'FF BATTLE ZONE · DEPOSIT APPROVED' : 'FF BATTLE ZONE · DEPOSIT REJECTED',
+        title: approved ? `+₹${amt} COINS ADDED` : `₹${amt} DEPOSIT REJECTED`,
+        bodyHtml: approved
+          ? `Aapka <strong>₹${amt}</strong> deposit verify hokar Wallet me add ho gaya hai.`
+          : `Aapki <strong>₹${amt}</strong> deposit request reject ho gayi hai${depObj.adminNote ? ` (${escHtml(depObj.adminNote)})` : ''}.`,
+        ctaLabel: 'Open Wallet',
+        targetTab: 'wallet'
+      });
+      showToast(approved ? `Deposit Approved: +₹${amt} Wallet me add ho gaya!` : `Deposit ₹${amt} rejected.`);
+      sendBrowserNotification(
+        approved ? `Deposit Approved: +₹${amt}` : `Deposit Rejected: ₹${amt}`,
+        approved
+          ? `₹${amt} aapke FF Battle Zone wallet me add ho gaya hai!`
+          : (depObj.adminNote ? `Reason: ${depObj.adminNote}` : 'Aapki deposit request reject ho gayi hai.'),
+        { tag: `ffbz-dep-${depObj.id || amt}`, targetTab: 'wallet' }
+      );
+    }
+
     function checkFiveMinuteReminders(now) {
       if (isMatchAlertsEnabled() && state.user && state.joins.length > 0) {
         const tournById = new Map(state.tournaments.map((t) => [t.id, t]));
@@ -9348,50 +9845,118 @@
       }
     }
 
+    async function requestDeviceNotificationPermission() {
+      if (isNativeApp()) {
+        try {
+          if (!nativeChannelReady) await initNativeNotifications();
+          const res = await LocalNotifications.requestPermissions();
+          nativeNotifPerm = res?.display || nativeNotifPerm;
+          updateAlertToggleUi();
+          return nativeNotifPerm;
+        } catch (e) {
+          return nativeNotifPerm;
+        }
+      }
+      if (typeof Notification === 'undefined') return 'unsupported';
+      if (Notification.permission === 'default') {
+        try {
+          const perm = await Notification.requestPermission();
+          updateAlertToggleUi();
+          return perm;
+        } catch (e) {
+          return Notification.permission;
+        }
+      }
+      updateAlertToggleUi();
+      return Notification.permission;
+    }
+
+    window.toggleProfileNotifDrawer = function () {
+      const btn = document.getElementById('profile-notif-row-btn');
+      const drawer = document.getElementById('profile-notif-drawer');
+      if (!btn || !drawer) return;
+      const opening = !drawer.classList.contains('open');
+      drawer.classList.toggle('open', opening);
+      btn.classList.toggle('is-expanded', opening);
+      updateAlertToggleUi();
+    };
+
+    window.openNotificationsControlModal = function () {
+      const enabled = isMatchAlertsEnabled();
+      openModal(`
+        <div class="modal-icon-circle">&#128276;</div>
+        <h3 class="modal-title">NOTIFICATIONS</h3>
+        <p class="modal-subtitle">Match reminders, Room ID &amp; Pass, Results aur Wallet updates app ke bahar bhi paayein.</p>
+        <div class="notif-drawer open" style="margin:12px 0; text-align:left;">
+          <div class="notif-drawer-row">
+            <div style="min-width:0;">
+              <div style="font-size:0.88rem; font-weight:700; color:#111827;">Outside &amp; Match Alerts</div>
+              <div id="modal-notif-perm-hint" style="font-size:0.74rem; color:#4B5563; margin-top:2px;"></div>
+            </div>
+            <button type="button" id="modal-notif-switch" class="notif-switch ${enabled ? 'on' : ''}" role="switch" aria-checked="${enabled ? 'true' : 'false'}" aria-label="Toggle Notifications On or Off" onclick="toggleMatchAlerts()">
+              <span class="notif-switch-knob"></span>
+            </button>
+          </div>
+          <div class="notif-drawer-actions">
+            <button type="button" class="notif-test-btn ripple-trigger" onclick="sendTestOutsideNotification()">Test Notification</button>
+          </div>
+        </div>
+        <button type="button" class="join-btn ripple-trigger" onclick="closeModal()">Done</button>
+      `);
+      updateAlertToggleUi();
+    };
+
+    window.sendTestOutsideNotification = async function () {
+      try {
+        localStorage.setItem(ALERTS_ENABLED_KEY, 'true');
+      } catch (e) {}
+      const perm = await requestDeviceNotificationPermission();
+      updateAlertToggleUi();
+      void syncScheduledMatchNotifications();
+      if (perm === 'granted') {
+        await sendBrowserNotification(
+          'FF BATTLE ZONE Alerts Active!',
+          'App band ho ya background me ho, ab har notification bahar aayegi.',
+          { tag: `ffbz-test-${Date.now()}`, force: true }
+        );
+        showToast('Test notification sent! Check notification bar.');
+      } else if (perm === 'denied') {
+        showToast('Notifications blocked in device/browser settings. Please allow Notifications.');
+      } else {
+        showToast('Notifications ON (in-app alerts active).');
+      }
+    };
+
     window.enableBrowserNotifications = async function () {
       try {
         localStorage.setItem(ALERTS_ENABLED_KEY, 'true');
       } catch (e) {}
 
-      if (typeof Notification === 'undefined') {
-        updateAlertToggleUi();
-        showToast('Browser notifications not supported on this browser; in-app alerts are active.');
+      const perm = await requestDeviceNotificationPermission();
+      updateAlertToggleUi();
+      void syncScheduledMatchNotifications();
+
+      if (perm === 'unsupported') {
+        showToast('Browser notifications not supported; in-app alerts are active.');
         return;
       }
 
-      if (Notification.permission === 'granted') {
-        updateAlertToggleUi();
+      if (perm === 'granted') {
         sendBrowserNotification(
           'FF BATTLE ZONE Alerts Active!',
-          'You will receive live push alerts for Tournament Starts, Winner Announced & Withdrawal Approved.',
+          'You will receive live push alerts for Tournament Starts, Room ID, Winner & Wallet updates.',
           { tag: 'ffbz-test-ready' }
         );
-        showToast('Real-time Browser Push Notifications are already enabled!');
+        showToast('Notifications enabled successfully!');
         return;
       }
 
-      if (Notification.permission === 'denied') {
-        updateAlertToggleUi();
-        showToast('Notifications blocked in browser settings. Allow Notifications for this site in Chrome settings.');
+      if (perm === 'denied') {
+        showToast('Notifications blocked in settings. Allow Notifications for FF Battle Zone.');
         return;
       }
 
-      try {
-        const result = await Notification.requestPermission();
-        updateAlertToggleUi();
-        if (result === 'granted') {
-          sendBrowserNotification(
-            'FF BATTLE ZONE Alerts Enabled!',
-            'Live push alerts ON for Tournament Starts, Winner Announced & Withdrawal Approved.',
-            { tag: 'ffbz-enabled' }
-          );
-          showToast('Push Notifications enabled successfully!');
-        } else {
-          showToast('Notification permission declined. In-app alerts remain active.');
-        }
-      } catch (e) {
-        showToast('Could not request notification permission.');
-      }
+      showToast('Notification permission declined. In-app alerts remain active.');
     };
 
     window.toggleMatchAlerts = async function () {
@@ -9399,13 +9964,12 @@
       try {
         localStorage.setItem(ALERTS_ENABLED_KEY, next ? 'true' : 'false');
       } catch (e) {}
-      if (next && typeof Notification !== 'undefined' && Notification.permission === 'default') {
-        try {
-          await Notification.requestPermission();
-        } catch (e) {}
+      if (next) {
+        await requestDeviceNotificationPermission();
       }
       updateAlertToggleUi();
-      showToast(next ? 'Real-Time Push Alerts enabled!' : 'Real-Time Push Alerts paused.');
+      await syncScheduledMatchNotifications();
+      showToast(next ? 'Notifications ON!' : 'Notifications OFF.');
     };
 
     window.simulateFiveMinPush = async function () {
@@ -9534,8 +10098,33 @@
     }, 1000);
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker.register('/sw.js').then(async (reg) => {
+        try {
+          if ('periodicSync' in reg && navigator.permissions) {
+            const status = await navigator.permissions.query({ name: 'periodic-background-sync' });
+            if (status.state === 'granted') {
+              await reg.periodicSync.register('ffbz-bg-sync', { minInterval: 15 * 60 * 1000 });
+            }
+          }
+        } catch (e) {}
+        void syncBgNotificationState();
+      }).catch(() => {});
+
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event?.data?.type === 'FFBZ_OPEN_TAB' && event.data.targetTab) {
+          switchTab(event.data.targetTab);
+        }
+      });
     }
+
+    try {
+      const initialTab = new URLSearchParams(window.location.search).get('tab');
+      if (initialTab && ['home', 'matches', 'wallet', 'profile', 'support'].includes(initialTab)) {
+        switchTab(initialTab);
+      }
+    } catch (e) {}
+
+    void initNativeNotifications();
     wireImageLoadSkeletons(document);
     updateAlertToggleUi();
   </script>

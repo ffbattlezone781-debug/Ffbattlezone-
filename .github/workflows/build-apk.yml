@@ -63,6 +63,7 @@ jobs:
 
       - name: Build Debug APK
         run: |
+          find node_modules/@capacitor -name "build.gradle" -exec sed -i 's/jvmToolchain(21)/jvmToolchain(17)/g; s/JavaVersion\.VERSION_21/JavaVersion.VERSION_17/g' {} +
           if ! grep -q "VERSION_17" android/build.gradle; then
             cat << 'EOF' >> android/build.gradle
 
@@ -89,6 +90,15 @@ jobs:
           if [ ! -s "$APK_PATH" ]; then
             echo "::error::Expected APK not found at $APK_PATH"
             exit 1
+          fi
+          unzip -tq "$APK_PATH"
+          unzip -l "$APK_PATH" | grep -q "AndroidManifest.xml"
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1)"
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
+          else
+            echo "::warning::apksigner not found under $SDK_ROOT/build-tools"
           fi
           ASSET_NAME="ff-battle-zone-debug-r${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}.apk"
           mkdir -p release-assets
