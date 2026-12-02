@@ -136,6 +136,38 @@
 
 
     /* APP SHELL & HEADER */
+    body:not(.is-authed) #app-shell {
+      display: none !important;
+    }
+
+    .auth-boot-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 850;
+      background: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 24px;
+    }
+    body.is-authed .auth-boot-screen,
+    .auth-boot-screen.is-hidden {
+      display: none !important;
+    }
+    .auth-boot-spinner {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      border: 3px solid rgba(139, 92, 255, 0.2);
+      border-top-color: #8B5CFF;
+      animation: authBootSpin 0.8s linear infinite;
+    }
+    @keyframes authBootSpin {
+      to { transform: rotate(360deg); }
+    }
+
     #app-shell {
       min-height: 100vh;
       width: 100%;
@@ -3983,6 +4015,13 @@
   <canvas id="confetti-canvas" aria-hidden="true"></canvas>
   <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
   <div id="push-alert-banner" class="push-alert-banner" role="alert" aria-live="assertive"></div>
+  <div id="auth-boot-screen" class="auth-boot-screen" aria-live="polite">
+    <div class="auth-logo-box" style="margin:0;" aria-hidden="true">
+      <img src="/assets/aistudio/image_c46b053b_705aef50.jpg" alt="FF Battle Zone" referrerpolicy="no-referrer" />
+    </div>
+    <div class="auth-title" style="margin:0; font-size:20px;">FF BATTLE ZONE</div>
+    <div class="auth-boot-spinner" aria-label="Loading"></div>
+  </div>
 
   <div id="app-shell">
     <!-- 2. STICKY HEADER -->
@@ -5621,16 +5660,24 @@
       state.user = user;
       const hdrAuthBtn = document.getElementById('header-auth-btn');
       const profAuthText = document.getElementById('profile-auth-action-text');
+      const bootScreen = document.getElementById('auth-boot-screen');
       setSkel(hdrAuthBtn, false);
 
       if (user) {
         hdrAuthBtn.textContent = 'Account';
         profAuthText.textContent = 'Sign Out';
         if (isRegisteringWithForm) return;
+        document.body.classList.add('is-authed');
+        bootScreen?.classList.add('is-hidden');
+        if (backdrop.classList.contains('auth-mode')) {
+          closeModal(true);
+        }
         await ensureUserProfile(user);
         attachUserListeners(user.uid);
         renderMyContestCounts();
       } else {
+        document.body.classList.remove('is-authed');
+        bootScreen?.classList.add('is-hidden');
         hdrAuthBtn.textContent = 'Login';
         profAuthText.textContent = 'Sign In / Register';
         detachUserListeners();
@@ -5648,6 +5695,9 @@
         renderMyMatches();
         renderMyContestCounts();
         renderTournaments();
+        if (!(backdrop.classList.contains('open') && backdrop.classList.contains('auth-mode'))) {
+          openLoginModal('login');
+        }
       }
     });
 
@@ -7992,9 +8042,10 @@
 
     window.openLoginModal = function (defaultTab = 'login') {
       const isLogin = defaultTab !== 'signup';
+      const canCloseAuth = Boolean(state.user || auth.currentUser);
       openModal(`
         <div id="auth-main-shell">
-          <button type="button" class="auth-close-x" aria-label="Close" onclick="closeModal()">&times;</button>
+          ${canCloseAuth ? '<button type="button" class="auth-close-x" aria-label="Close" onclick="closeModal()">&times;</button>' : ''}
           <div class="auth-logo-box" aria-hidden="true">
             <img src="/assets/aistudio/image_c46b053b_705aef50.jpg" alt="FF Battle Zone" referrerpolicy="no-referrer" />
           </div>
@@ -8393,8 +8444,16 @@
         updateProfile(cred.user, { displayName: ffName }).catch(() => {});
         sendEmailVerification(cred.user).catch(() => {});
         isRegisteringWithForm = false;
+        state.user = cred.user;
+        document.body.classList.add('is-authed');
+        document.getElementById('auth-boot-screen')?.classList.add('is-hidden');
+        const hdrAuthBtn = document.getElementById('header-auth-btn');
+        const profAuthText = document.getElementById('profile-auth-action-text');
+        if (hdrAuthBtn) hdrAuthBtn.textContent = 'Account';
+        if (profAuthText) profAuthText.textContent = 'Sign Out';
         attachUserListeners(uid);
-        closeModal();
+        renderMyContestCounts();
+        closeModal(true);
         showToast(
           validReferrer
             ? `Welcome ${ffName}! ₹8 Bonus (₹5 Signup + ₹3 Refer Bonus) Wallet me add ho gaya!`
@@ -8638,10 +8697,13 @@
           loginEmail = decrypted;
         }
 
-        await signInWithEmailAndPassword(auth, loginEmail, password);
+        const loginCred = await signInWithEmailAndPassword(auth, loginEmail, password);
+        state.user = loginCred.user;
+        document.body.classList.add('is-authed');
+        document.getElementById('auth-boot-screen')?.classList.add('is-hidden');
         clearUserLoginLock(lockKey);
         stopUserLockTicker();
-        closeModal();
+        closeModal(true);
         showToast('Login successful! Welcome back.');
       } catch (err) {
         console.error(err);
@@ -8901,7 +8963,10 @@
       backdrop.classList.add('open');
     }
 
-    window.closeModal = function () {
+    window.closeModal = function (force = false) {
+      if (!force && !state.user && !auth.currentUser && backdrop.classList.contains('auth-mode')) {
+        return;
+      }
       stopUserLockTicker();
       backdrop.classList.remove('open', 'auth-mode', 'deposit-sheet-mode');
     };
