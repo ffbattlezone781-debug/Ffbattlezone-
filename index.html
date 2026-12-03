@@ -4583,8 +4583,10 @@
       writeBatch,
       serverTimestamp
     } from 'firebase/firestore';
+    import { getMessaging, getToken, onMessage, isSupported as isFcmSupported } from 'firebase/messaging';
     import { Capacitor } from '@capacitor/core';
     import { LocalNotifications } from '@capacitor/local-notifications';
+    import { PushNotifications } from '@capacitor/push-notifications';
     import firebaseConfig from './firebase-applet-config.json';
 
     /* ============================================================
@@ -5675,6 +5677,7 @@
         await ensureUserProfile(user);
         attachUserListeners(user.uid);
         renderMyContestCounts();
+        void syncFcmRegistration();
       } else {
         document.body.classList.remove('is-authed');
         bootScreen?.classList.add('is-hidden');
@@ -8033,6 +8036,7 @@
 
     window.handleAuthButtonClick = async function () {
       if (state.user) {
+        await saveFcmTokenRecord(activeFcmToken, false).catch(() => {});
         await signOut(auth);
         showToast('Signed out');
       } else {
@@ -9190,17 +9194,137 @@
     const NOTIF_SNAP_KEY_PREFIX = 'ffbz_notif_snap_v1_';
     const BG_DB_NAME = 'ffbz_bg_db';
     const BG_STORE_NAME = 'state';
+    const FCM_TOKEN_STORAGE_KEY = 'ffbz_fcm_token_v1';
     const remindedSessionSet = new Set();
     let activePushAlert = null;
     let pushAutoHideTimer = null;
     let nativeNotifPerm = 'prompt';
     let nativeChannelReady = false;
+    let fcmMessaging = null;
+    let activeFcmToken = (() => {
+      try { return localStorage.getItem(FCM_TOKEN_STORAGE_KEY) || ''; } catch (e) { return ''; }
+    })();
+    let swRegistrationPromise = null;
+    let fcmForegroundBound = false;
+    let nativePushListenersBound = false;
+    let startupPermPrompted = false;
 
     function isNativeApp() {
       try {
         return typeof Capacitor !== 'undefined' && typeof Capacitor.isNativePlatform === 'function' && Capacitor.isNativePlatform();
       } catch (e) {
         return false;
+      }
+    }
+
+    function getFcmPlatform() {
+      try {
+        if (isNativeApp()) {
+          const p = typeof Capacitor?.getPlatform === 'function' ? Capacitor.getPlatform() : 'android';
+          return p === 'ios' ? 'ios' : 'android';
+        }
+      } catch (e) {}
+      return 'web';
+    }
+
+    function ensureSwRegistration() {
+      if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+        return Promise.resolve(null);
+      }
+      if (!swRegistrationPromise) {
+        swRegistrationPromise = navigator.serviceWorker.register('/sw.js').catch(() => null);
+      }
+      return swRegistrationPromise;
+    }
+
+    async function saveFcmTokenRecord(token, enabled = isMatchAlertsEnabled()) {
+      const uid = state.user?.uid || auth.currentUser?.uid;
+      const cleanToken = String(token || activeFcmToken || '').trim();
+      if (!uid || cleanToken.length < 10 || cleanToken.length > 512) return;
+      const platform = getFcmPlatform();
+      const docId = `${uid}_${platform}`;
+      try {
+        await setDoc(doc(db, 'fcm_tokens', docId), {
+          uid,
+          token: cleanToken,
+          platform,
+          enabled: Boolean(enabled),
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `fcm_tokens/${docId}`);
+      }
+    }
+
+    function handleIncomingFcmPayload(payload) {
+      if (!isMatchAlertsEnabled() && payload?.data?.force !== 'true') return;
+      const notif = payload?.notification || {};
+      const data = payload?.data || {};
+      const title = String(notif.title || payload?.title || data.title || 'FF BATTLE ZONE');
+      const body = String(notif.body || payload?.body || data.body || 'New match or account update available!');
+      const targetTab = String(data.targetTab || 'matches');
+      const tag = String(notif.tag || data.tag || `ffbz-fcm-${Date.now()}`);
+
+      playNotificationChime();
+      showEventAlertBanner({
+        kicker: 'LIVE PUSH NOTIFICATION',
+        title,
+        bodyHtml: escHtml(body),
+        ctaLabel: 'Open',
+        targetTab,
+        autoHideMs: 12000
+      });
+      showToast(title);
+      void sendBrowserNotification(title, body, {
+        tag,
+        targetTab,
+        url: data.url || `/?tab=${encodeURIComponent(targetTab)}`
+      });
+    }
+
+    async function initFirebaseMessaging() {
+      if (isNativeApp()) return null;
+      try {
+        const supported = await isFcmSupported().catch(() => false);
+        if (!supported) return null;
+
+        const reg = await ensureSwRegistration();
+        if (!fcmMessaging) {
+          fcmMessaging = getMessaging(app);
+        }
+        if (!fcmForegroundBound) {
+          fcmForegroundBound = true;
+          onMessage(fcmMessaging, (payload) => {
+            handleIncomingFcmPayload(payload);
+          });
+        }
+
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && reg) {
+          const tokenOpts = { serviceWorkerRegistration: reg };
+          if (typeof firebaseConfig.vapidKey === 'string' && firebaseConfig.vapidKey.trim()) {
+            tokenOpts.vapidKey = firebaseConfig.vapidKey.trim();
+          }
+          const token = await getToken(fcmMessaging, tokenOpts).catch(() => '');
+          if (token) {
+            activeFcmToken = token;
+            try { localStorage.setItem(FCM_TOKEN_STORAGE_KEY, token); } catch (e) {}
+            await saveFcmTokenRecord(token, isMatchAlertsEnabled());
+          }
+        }
+        return activeFcmToken || null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function syncFcmRegistration() {
+      if (isNativeApp()) {
+        await initNativeNotifications();
+        if (activeFcmToken) {
+          await saveFcmTokenRecord(activeFcmToken, isMatchAlertsEnabled());
+        }
+      } else {
+        await initFirebaseMessaging();
       }
     }
 
@@ -9300,7 +9424,7 @@
       if (!isNativeApp()) return;
       try {
         if (!nativeChannelReady) {
-          await LocalNotifications.createChannel({
+          const channelDef = {
             id: 'ffbz_alerts',
             name: 'FF Battle Zone Alerts',
             description: 'Match reminders, Room ID & Password, Results, Wallet & Account alerts',
@@ -9308,20 +9432,90 @@
             visibility: 1,
             sound: 'default',
             vibration: true
-          }).catch(() => {});
+          };
+          await LocalNotifications.createChannel(channelDef).catch(() => {});
+          await PushNotifications.createChannel(channelDef).catch(() => {});
           nativeChannelReady = true;
         }
-        const status = await LocalNotifications.checkPermissions();
-        nativeNotifPerm = status?.display || 'prompt';
-        if (isMatchAlertsEnabled() && (nativeNotifPerm === 'prompt' || nativeNotifPerm === 'prompt-with-rationale')) {
-          const req = await LocalNotifications.requestPermissions().catch(() => null);
-          if (req?.display) nativeNotifPerm = req.display;
+
+        if (!nativePushListenersBound) {
+          nativePushListenersBound = true;
+          LocalNotifications.addListener('localNotificationActionPerformed', (ev) => {
+            const tab = ev?.notification?.extra?.targetTab;
+            if (tab) switchTab(tab);
+          }).catch(() => {});
+
+          PushNotifications.addListener('registration', (token) => {
+            const val = String(token?.value || '').trim();
+            if (val) {
+              activeFcmToken = val;
+              try { localStorage.setItem(FCM_TOKEN_STORAGE_KEY, val); } catch (e) {}
+              void saveFcmTokenRecord(val, isMatchAlertsEnabled());
+            }
+          }).catch(() => {});
+
+          PushNotifications.addListener('registrationError', () => {}).catch(() => {});
+
+          PushNotifications.addListener('pushNotificationReceived', (notif) => {
+            handleIncomingFcmPayload(notif);
+          }).catch(() => {});
+
+          PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+            const tab = action?.notification?.data?.targetTab;
+            if (tab) switchTab(tab);
+          }).catch(() => {});
         }
-        LocalNotifications.addListener('localNotificationActionPerformed', (ev) => {
-          const tab = ev?.notification?.extra?.targetTab;
-          if (tab) switchTab(tab);
-        }).catch(() => {});
+
+        const pushStatus = await PushNotifications.checkPermissions().catch(() => null);
+        const localStatus = await LocalNotifications.checkPermissions().catch(() => null);
+        let perm = pushStatus?.receive || localStatus?.display || 'prompt';
+        nativeNotifPerm = perm;
+
+        if (perm === 'prompt' || perm === 'prompt-with-rationale') {
+          const pushReq = await PushNotifications.requestPermissions().catch(() => null);
+          if (pushReq?.receive) {
+            perm = pushReq.receive;
+          } else {
+            const localReq = await LocalNotifications.requestPermissions().catch(() => null);
+            if (localReq?.display) perm = localReq.display;
+          }
+          nativeNotifPerm = perm;
+        }
+
+        if (nativeNotifPerm === 'granted') {
+          await PushNotifications.register().catch(() => {});
+        }
       } catch (e) {}
+      updateAlertToggleUi();
+    }
+
+    async function initStartupNotifications() {
+      if (startupPermPrompted) return;
+      startupPermPrompted = true;
+
+      if (isNativeApp()) {
+        await initNativeNotifications();
+        return;
+      }
+
+      if (typeof Notification !== 'undefined') {
+        if (Notification.permission === 'default') {
+          const perm = await requestDeviceNotificationPermission();
+          if (perm === 'default') {
+            const onFirstGesture = async () => {
+              if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+                await requestDeviceNotificationPermission();
+              } else {
+                await initFirebaseMessaging();
+              }
+            };
+            document.addEventListener('pointerdown', onFirstGesture, { capture: true, once: true });
+            document.addEventListener('keydown', onFirstGesture, { capture: true, once: true });
+          }
+        } else if (Notification.permission === 'granted') {
+          await initFirebaseMessaging();
+        }
+      }
       updateAlertToggleUi();
     }
 
@@ -9914,8 +10108,12 @@
       if (isNativeApp()) {
         try {
           if (!nativeChannelReady) await initNativeNotifications();
-          const res = await LocalNotifications.requestPermissions();
-          nativeNotifPerm = res?.display || nativeNotifPerm;
+          const pushRes = await PushNotifications.requestPermissions().catch(() => null);
+          const localRes = pushRes?.receive ? null : await LocalNotifications.requestPermissions().catch(() => null);
+          nativeNotifPerm = pushRes?.receive || localRes?.display || nativeNotifPerm;
+          if (nativeNotifPerm === 'granted') {
+            await PushNotifications.register().catch(() => {});
+          }
           updateAlertToggleUi();
           return nativeNotifPerm;
         } catch (e) {
@@ -9927,10 +10125,16 @@
         try {
           const perm = await Notification.requestPermission();
           updateAlertToggleUi();
+          if (perm === 'granted') {
+            await initFirebaseMessaging();
+          }
           return perm;
         } catch (e) {
           return Notification.permission;
         }
+      }
+      if (Notification.permission === 'granted') {
+        await initFirebaseMessaging();
       }
       updateAlertToggleUi();
       return Notification.permission;
@@ -10031,6 +10235,9 @@
       } catch (e) {}
       if (next) {
         await requestDeviceNotificationPermission();
+        void syncFcmRegistration();
+      } else {
+        void saveFcmTokenRecord(activeFcmToken, false);
       }
       updateAlertToggleUi();
       await syncScheduledMatchNotifications();
@@ -10163,7 +10370,8 @@
     }, 1000);
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').then(async (reg) => {
+      ensureSwRegistration().then(async (reg) => {
+        if (!reg) return;
         try {
           if ('periodicSync' in reg && navigator.permissions) {
             const status = await navigator.permissions.query({ name: 'periodic-background-sync' });
@@ -10189,7 +10397,7 @@
       }
     } catch (e) {}
 
-    void initNativeNotifications();
+    void initStartupNotifications();
     wireImageLoadSkeletons(document);
     updateAlertToggleUi();
   </script>

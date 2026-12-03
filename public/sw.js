@@ -33,6 +33,52 @@ self.addEventListener('sync', (event) => {
   }
 });
 
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch (e) {
+    payload = {
+      notification: {
+        title: 'FF BATTLE ZONE',
+        body: event.data ? String(event.data.text() || '') : ''
+      }
+    };
+  }
+  const notif = payload.notification || {};
+  const data = payload.data || {};
+  const title = notif.title || data.title || 'FF BATTLE ZONE';
+  const body = notif.body || data.body || 'New match or account update available!';
+  const targetTab = data.targetTab || 'matches';
+  const url = data.url || (payload.fcmOptions && payload.fcmOptions.link) || `/?tab=${encodeURIComponent(targetTab)}`;
+  const tag = notif.tag || data.tag || `ffbz-fcm-${Date.now()}`;
+
+  event.waitUntil(
+    readBgState().then((bgState) => {
+      if (bgState && bgState.alertsEnabled === false && data.force !== 'true') {
+        return;
+      }
+      return self.registration.showNotification(title, {
+        body,
+        icon: notif.icon || '/assets/aistudio/image_c46b053b_705aef50.jpg',
+        badge: '/assets/aistudio/image_c46b053b_705aef50.jpg',
+        tag,
+        renotify: true,
+        data: { url, targetTab }
+      });
+    }).catch(() =>
+      self.registration.showNotification(title, {
+        body,
+        icon: '/assets/aistudio/image_c46b053b_705aef50.jpg',
+        badge: '/assets/aistudio/image_c46b053b_705aef50.jpg',
+        tag,
+        renotify: true,
+        data: { url, targetTab }
+      })
+    )
+  );
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetTab = event.notification?.data?.targetTab || '';

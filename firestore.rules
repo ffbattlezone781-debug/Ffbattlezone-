@@ -546,6 +546,16 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidFcmToken(data) {
+      return data.keys().hasAll(['uid', 'token', 'platform', 'enabled', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'token', 'platform', 'enabled', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.token is string && data.token.size() >= 10 && data.token.size() <= 512 &&
+        data.platform in ['web', 'android', 'ios'] &&
+        data.enabled is bool &&
+        data.updatedAt is timestamp;
+    }
+
     // ============================================================
     // COLLECTION RULES
     // ============================================================
@@ -1116,6 +1126,33 @@ service cloud.firestore {
         !(existing().referrerBonusStatus == 'paid' && incoming().referrerBonusStatus == 'pending');
 
       allow delete: if isSuperAdmin() && isValidId(referredUid);
+    }
+
+    // 16. Firebase Cloud Messaging (FCM) Device Tokens
+    match /fcm_tokens/{tokenId} {
+      allow get: if isValidId(tokenId) && (
+        isSuperAdmin() ||
+        (isSignedIn() && (resource == null || existing().uid == request.auth.uid))
+      );
+      allow list: if isSuperAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isVerifiedAccount() &&
+        isValidId(tokenId) &&
+        isValidFcmToken(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedAccount() &&
+        isValidId(tokenId) &&
+        isValidFcmToken(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().uid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(tokenId) && (
+        isSuperAdmin() ||
+        (isSignedIn() && existing().uid == request.auth.uid)
+      );
     }
   }
 }

@@ -343,6 +343,19 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["referrerUid", "referrerName", "referrerCode", "referredUid", "referredName", "referredSignupBonus", "referrerBonusAmount", "hasDeposited", "referrerBonusStatus", "createdAt", "updatedAt"]
+    },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "Firebase Cloud Messaging device push notification registration token",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "token": { "type": "string", "minLength": 10, "maxLength": 512 },
+        "platform": { "type": "string", "enum": ["web", "android", "ios"] },
+        "enabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "token", "platform", "enabled", "updatedAt"]
     }
   },
   "firestore": {
@@ -417,6 +430,10 @@
     "/referrals/{referredUid}": {
       "schema": { "$ref": "#/entities/ReferralRecord" },
       "description": "One-time referral records tracking first deposit and ₹3 bonus payout"
+    },
+    "/fcm_tokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/FcmToken" },
+      "description": "Firebase Cloud Messaging device tokens per user and platform"
     }
   }
 }
